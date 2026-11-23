@@ -1,0 +1,42 @@
+/* Kartu lowongan varian C (gaya Glints). Dipakai di Semua Lowongan desktop dan mobile. */
+.kc { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 2px; background: #fff; border: 1px solid var(--karir-border, #E2E8F0); border-radius: 14px; padding: 18px 20px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.kc:hover { border-color: var(--karir-primary, #FF8D21); box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.2); }
+.kc.active { border-color: var(--karir-primary, #FF8D21); box-shadow: 0 8px 20px -14px rgba(255, 141, 33, 0.55); }
+
+.kc-logo-slot { grid-column: 1; grid-row: 1 / span 2; }
+.kc-logo { width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 16px; color: #fff; flex-shrink: 0; overflow: hidden; }
+.kc-logo img { width: 100%; height: 100%; object-fit: cover; }
+.kc-logo.has-img { border: 1px solid var(--karir-border, #E2E8F0); box-sizing: border-box; }
+.kc-logo.has-img img { object-fit: contain; padding: 3px; box-sizing: border-box; }
+
+.kc-title { grid-column: 2; grid-row: 1; align-self: end; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700; line-height: 1.3; color: var(--karir-ink-900, #0F172A); }
+.kc-company { grid-column: 2; grid-row: 2; font-size: 13px; color: var(--karir-ink-500, #64748B); }
+.kc-skor { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
+
+.kc-facts { grid-column: 1 / -1; display: grid; gap: 7px; margin-top: 14px; }
+.kc-fact { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13px; color: var(--karir-ink-700, #334155); }
+.kc-fact span { min-width: 0; }
+.kc-ic { width: 15px; height: 15px; flex: none; color: var(--karir-ink-400, #94A3B8); }
+.kc-gaji { font-weight: 700; color: var(--karir-ink-900, #0F172A); }
+.kc-gaji.muted { font-weight: 600; color: var(--karir-ink-400, #94A3B8); }
+
+.kc-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #F1F5F9; }
+.kc-waktu { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--karir-ink-400, #94A3B8); }
+.kc-waktu .kc-ic { width: 14px; height: 14px; }
+.kc-cta { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.kc-src { font-size: 11.5px; font-weight: 600; color: var(--karir-ink-500, #64748B); background: #F1F5F9; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+.kc-apply { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 15px 0 17px; border: 1.5px solid var(--karir-primary, #FF8D21); border-radius: 10px; background: #fff; color: #C2410C; font-family: 'Inter Tight', sans-serif; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background 0.15s; }
+.kc-apply:hover, .kc-apply:active { background: #FFF4EC; }
+
+@media (max-width: 480px) {
+  .kc { grid-template-columns: 44px minmax(0, 1fr); padding: 14px; column-gap: 12px; }
+  .kc-logo { width: 44px; height: 44px; font-size: 13px; border-radius: 11px; }
+  .kc-skor { grid-column: 1 / -1; grid-row: auto; order: 5; margin-top: 12px; }
+  .kc-skor > * { width: 100%; }
+  .kc-foot { flex-wrap: wrap; }
+  .kc-cta { margin-left: auto; }
+  .kc-apply { height: 36px; font-size: 12.5px; }
+}
+
+.kc-pil { grid-column: 2; grid-row: 3; margin-top: 6px; justify-self: start; }
+.kc--pil .kc-logo-slot { grid-row: 1 / span 3; }

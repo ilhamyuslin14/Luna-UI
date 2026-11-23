@@ -7,11 +7,17 @@ import { useAuth } from '../../../context/AuthContext.jsx';
 import PelamarMobileNav from '../../../components/pelamar/PelamarMobileNav.jsx';
 import CompanyLogoBox from '../../../components/lowongan/CompanyLogoBox.jsx';
 import LowonganDrawer from '../../../components/lowongan/LowonganDrawer.jsx';
+import KartuLowonganC from '../../../components/lowongan/KartuLowonganC.jsx';
+import { VARIAN_KARTU } from '../../../data/kartuLowonganConfig.js';
+import MuatLainnya from '../../../components/lowongan/MuatLainnya.jsx';
 import KecocokanMini from '../../../components/lowongan/KecocokanMini.jsx';
+import KecocokanPil from '../../../components/lowongan/KecocokanPil.jsx';
 import useHitungOtomatis from '../../../hooks/lowongan/useHitungOtomatis.js';
 import useKecocokanSkor from '../../../hooks/lowongan/useKecocokanSkor.js';
 import { bukaLamar } from '../../../utils/lamarLowongan.js';
 import LamarCepatModal from '../../../components/lowongan/LamarCepatModal.jsx';
+import { formatWaktuPosting } from '../../../utils/tanggalPosting.js';
+import { GAJI_TIDAK_DITAMPILKAN } from '../../../utils/siklusUpah.js';
 import '../../../../css/mobile/lowongan/laman-karir.css';
 import '../../../../css/lowongan/lowongan-laman-karir_001.css';
 import '../../../../css/mobile/lowongan/semua-lowongan_002.css';
@@ -153,8 +159,8 @@ export default function SemuaLowonganMobile_002({ navigate }) {
     sumber, toggleSumber, sumberOptions,
     kota, setKota,
     resetFilters, activeFilterCount,
-    pagedJobs, totalPages, pinKeys,
-  } = useSemuaLowonganData(10, { includeExternal: true, skorMap: skorBeku.current, urutKecocokan: !!isPelamar, posisiPref: pelamarProfile?.pref_posisi, lokasiPref: pelamarProfile?.pref_lokasi });
+    pagedJobs, sortedJobs, masihAda, muatLagi, pinKeys,
+  } = useSemuaLowonganData(10, { bertahap: true, includeExternal: true, skorMap: skorBeku.current, urutKecocokan: !!isPelamar, posisiPref: pelamarProfile?.pref_posisi, lokasiPref: pelamarProfile?.pref_lokasi });
 
   // Datang dari landing pelamar: ?q= (posisi) dan ?kota= mengisi pencarian dan filter kota.
   const { search: urlSearch } = useLocation();
@@ -166,6 +172,19 @@ export default function SemuaLowonganMobile_002({ navigate }) {
     setKota(k || '');
   }, [urlSearch]);
 
+  // Tinggi navbar, supaya bilah cari dan filter menempel tepat di bawahnya.
+  const headRef = useRef(null);
+  const [headH, setHeadH] = useState(52);
+  useEffect(() => {
+    const el = headRef.current;
+    if (!el) return undefined;
+    const ukur = () => setHeadH(el.offsetHeight);
+    ukur();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(ukur);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [filterOpen, setFilterOpen] = useState(false);
   const otomatis = useHitungOtomatis({ jobs: pagedJobs, skorMap, prosesMap, siap: skorSiap });
   if (otomatis.berjalan !== otomatisBerjalan) setOtomatisBerjalan(otomatis.berjalan);
@@ -189,7 +208,7 @@ export default function SemuaLowonganMobile_002({ navigate }) {
       {drawerJob && (
         <LowonganDrawer job={drawerJob} navigate={navigate} onClose={() => setDrawerJob(null)} onHasilKecocokan={setSkor} onLamar={lamarSekarang} />
       )}
-      <div className="lk-head">
+      <div className="lk-head" ref={headRef}>
         <a className="lk-logo" href="/?view=landingpage-pelamar" onClick={(e) => { if (navigate) { e.preventDefault(); navigate('landingpage-pelamar'); } }}>
           <img src="/assets/logos/luna-logo-clean.png" alt="Luna" />
           <span className="lk-logo-divider" />
@@ -209,30 +228,32 @@ export default function SemuaLowonganMobile_002({ navigate }) {
       <section className="sl2m-hero">
         <h1>Temukan lowongan yang benar-benar cocok buat kamu.</h1>
         <p>Cari berdasarkan posisi, lokasi, atau bidang, biar yang kamu temu memang pas.</p>
+      </section>
 
+      <div className="sl2m-sticky" style={{ top: headH }}>
         <form className="sl2m-search" onSubmit={e => e.preventDefault()}>
           <IconSearch />
           <input type="text" placeholder="Posisi, kota, bidang..." value={search} onChange={e => setSearch(e.target.value)} />
         </form>
-
-        <div className="sl2m-trending">
-          {popularSearches.map(term => (
-            <button type="button" key={term} className="sl2m-chip" onClick={() => setSearch(term)}>{term}</button>
-          ))}
+        <div className="sl2m-toolbar">
+          <button type="button" className={`sl2m-tool-btn${activeFilterCount > 0 ? ' active' : ''}`} onClick={() => setFilterOpen(true)}>
+            <IconFilter /> Filter
+            {activeFilterCount > 0 && <span className="sl2m-tool-count">{activeFilterCount}</span>}
+          </button>
+          <button type="button" className="sl2m-tool-btn" onClick={() => setSortOpen(true)}>
+            <IconSort /> {currentSortLabel}
+          </button>
         </div>
-      </section>
+      </div>
 
-      <div className="sl2m-toolbar">
-        <button type="button" className={`sl2m-tool-btn${activeFilterCount > 0 ? ' active' : ''}`} onClick={() => setFilterOpen(true)}>
-          <IconFilter /> Filter
-          {activeFilterCount > 0 && <span className="sl2m-tool-count">{activeFilterCount}</span>}
-        </button>
-        <button type="button" className="sl2m-tool-btn" onClick={() => setSortOpen(true)}>
-          <IconSort /> {currentSortLabel}
-        </button>
+      <div className="sl2m-trending sl2m-trending-bawah">
+        {popularSearches.map(term => (
+          <button type="button" key={term} className="sl2m-chip" onClick={() => setSearch(term)}>{term}</button>
+        ))}
       </div>
 
       <section className="sl2m-list">
+        {!loading && <h2 className="sl2m-count">Terdapat <b>{sortedJobs.length.toLocaleString('id-ID')}</b> lowongan untuk kamu</h2>}
         {otomatis.berjalan && <div className="sl2m-auto-note">Menghitung kecocokan CV kamu…</div>}
         {!otomatis.berjalan && otomatis.berhenti === 'kuota' && <div className="sl2m-auto-note warn">Batas pengecekan kecocokan hari ini sudah tercapai. Sisanya dihitung besok.</div>}
         {!isPelamar && (
@@ -260,6 +281,26 @@ export default function SemuaLowonganMobile_002({ navigate }) {
         ) : pagedJobs.length > 0 ? (
           pagedJobs.map(job => {
             const companyName = job.company_name;
+            const skorNode = prosesMap[job.key] || (otomatis.memeriksa && skorMap[job.key] == null)
+              ? <KecocokanPil loading />
+              : skorMap[job.key] != null
+                ? <KecocokanPil score={skorMap[job.key]} />
+                : isPelamar
+                  ? <KecocokanPil ghost />
+                  : <KecocokanPil terkunci onClick={(e) => { e.stopPropagation(); navigate?.('pelamar-daftar'); }} />;
+            if (VARIAN_KARTU === 'c') {
+              return (
+                <KartuLowonganC
+                  key={job.key}
+                  job={job}
+                  aktif={false}
+                  logo={<CompanyLogoBox className="kc-logo" src={job.logo_url} alt={companyName} color={avatarColor(companyName)} initials={initials(companyName)} />}
+                  skorPil={skorNode}
+                  onBuka={() => openJob(job)}
+                  onLamar={(e) => lamar(e, job)}
+                />
+              );
+            }
             return (
               <article key={job.key} className="sl2m-job" onClick={() => openJob(job)}>
                 <span className="sl2m-job-bar" />
@@ -289,7 +330,10 @@ export default function SemuaLowonganMobile_002({ navigate }) {
                           : <KecocokanMini terkunci onClick={(e) => { e.stopPropagation(); navigate?.('pelamar-daftar'); }} />}
                   </div>
                   <div className="sl2m-job-bottom">
-                    {job.salary_label ? <div className={`sl2m-job-salary${job.salary_text_only ? ' muted' : ''}`}>{job.salary_label}</div> : <span />}
+                    <div className="sl2m-job-info">
+                      {job.salary_label && job.salary_label !== GAJI_TIDAK_DITAMPILKAN && <div className={`sl2m-job-salary${job.salary_text_only ? ' muted' : ''}`}>{job.salary_label}</div>}
+                      {formatWaktuPosting(job.posted_at) && <span className="sl2m-job-posted">{formatWaktuPosting(job.posted_at)}</span>}
+                    </div>
                     <div className="sl2m-job-cta">
                       <button type="button" className="sl2m-job-apply" onClick={e => lamar(e, job)}>Lamar Sekarang <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></button>
                       {job.source_label && <span className="sl2m-job-note">Lamar lewat {job.source_label}</span>}
@@ -303,13 +347,7 @@ export default function SemuaLowonganMobile_002({ navigate }) {
           <div className="sl2m-empty">Tidak ada lowongan yang cocok dengan pencarian kamu.</div>
         )}
 
-        {!loading && pagedJobs.length > 0 && totalPages > 1 && (
-          <div className="sl2m-pagination">
-            <button type="button" className="sl2m-page-btn" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}><IconChevronLeft /></button>
-            <span className="sl2m-page-label">Hal {page} / {totalPages}</span>
-            <button type="button" className="sl2m-page-btn" disabled={page >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}><IconChevronRight /></button>
-          </div>
-        )}
+        {!loading && <MuatLainnya masihAda={masihAda} jumlah={pagedJobs.length} onMuat={muatLagi} />}
       </section>
 
       <footer className="sl2m-footer">

@@ -38,3 +38,14 @@
 .kcmini.locked .kcmini-n { height: 24px; align-items: center; justify-content: center; }
 .kcmini.locked .kcmini-pill { background: #FF8D21; color: #fff; }
 .kcmini.locked:focus-visible { outline: 3px solid rgba(255, 141, 33, 0.4); outline-offset: 2px; }
+
+/* Pil skor untuk kartu di ponsel (KecocokanPil.jsx) */
+.kcpil { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 9px; border-radius: 999px; font-family: 'Inter Tight', sans-serif; font-size: 12px; font-weight: 700; line-height: 1.3; color: #fff; white-space: nowrap; }
+.kcpil i { width: 7px; height: 7px; border-radius: 50%; background: #fff; flex: none; }
+.kcpil.great { background: linear-gradient(135deg, #14532D, #15803D); }
+.kcpil.amber { background: linear-gradient(135deg, #854D0E, #B45309); }
+.kcpil.red { background: linear-gradient(135deg, #7F1D1D, #DC2626); }
+.kcpil.loading { background: linear-gradient(135deg, #9A3412, #FF8D21); }
+.kcpil .kcmini-spin { width: 12px; height: 12px; border-width: 2px; }
+.kcpil.ghost { background: #F1F5F9; color: #64748B; border: 1px dashed #CBD5E1; }
+.kcpil.locked { appearance: none; border: 1.5px dashed #FF8D21; background: #fff; color: #C2410C; cursor: pointer; }

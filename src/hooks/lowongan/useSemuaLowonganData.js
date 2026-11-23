@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getAllJobs } from '../../services/lowonganPublikService.js';
 import { relevansiPosisi, cocokLokasi } from '../../utils/personalisasiLowongan.js';
 
@@ -14,7 +14,8 @@ export const SEMUA_LOWONGAN_SORT_OPTIONS = [
   { value: 'za', label: 'Nama Z-A' },
 ];
 
-// Urutan "Kecocokan tertinggi" hanya ditawarkan ke pelamar yang login (hanya mereka yang punya skor).
+// Urutan "Kecocokan tertinggi" hanya ditawarkan ke pelamar yang login (hanya mereka yang punya skor), dan dipilih manual:
+// urutan bawaan semua pengunjung adalah "Terbaru".
 const MAKS_SLOT_LUNA = 5; // lowongan Luna yang sejalan dengan preferensi didahulukan di posisi teratas
 const KOSONG = [];
 
@@ -75,13 +76,13 @@ function toggleInArray(arr, value) {
   return arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value];
 }
 
-export default function useSemuaLowonganData(pageSize = 9, { includeExternal = false, skorMap = {}, urutKecocokan = false, posisiPref = KOSONG, lokasiPref = KOSONG } = {}) {
+export default function useSemuaLowonganData(pageSize = 9, { includeExternal = false, skorMap = {}, urutKecocokan = false, posisiPref = KOSONG, lokasiPref = KOSONG, bertahap = false } = {}) {
   const [loading, setLoading] = useState(true);
   const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState('');
-  // Pilihan eksplisit pengguna; kalau belum memilih, pelamar yang login otomatis melihat yang paling cocok di atas.
+  // Pilihan eksplisit pengguna; kalau belum memilih, daftar diurutkan dari yang terbaru.
   const [sortPilihan, setSort] = useState(null);
-  const sort = sortPilihan ?? (urutKecocokan ? 'kecocokan' : 'terbaru');
+  const sort = sortPilihan ?? 'terbaru';
   const sortOptions = urutKecocokan ? [OPSI_KECOCOKAN, ...SEMUA_LOWONGAN_SORT_OPTIONS] : SEMUA_LOWONGAN_SORT_OPTIONS;
   const [page, setPage] = useState(1);
 
@@ -184,10 +185,13 @@ export default function useSemuaLowonganData(pageSize = 9, { includeExternal = f
   }, [filteredJobs, sort, urutRekomendasi]);
 
   const totalPages = Math.max(1, Math.ceil(sortedJobs.length / pageSize));
+  // bertahap: `page` berarti berapa batch yang sudah dimuat, dan daftar bertambah (bukan berganti halaman).
   const pagedJobs = useMemo(
-    () => sortedJobs.slice((page - 1) * pageSize, page * pageSize),
-    [sortedJobs, page, pageSize]
+    () => (bertahap ? sortedJobs.slice(0, page * pageSize) : sortedJobs.slice((page - 1) * pageSize, page * pageSize)),
+    [sortedJobs, page, pageSize, bertahap]
   );
+  const masihAda = bertahap && pagedJobs.length < sortedJobs.length;
+  const muatLagi = useCallback(() => setPage((p) => p + 1), []);
 
   return {
     loading,
@@ -200,7 +204,7 @@ export default function useSemuaLowonganData(pageSize = 9, { includeExternal = f
     sumber, toggleSumber, sumberOptions,
     kota, setKota,
     resetFilters, activeFilterCount,
-    sortedJobs, pagedJobs, totalPages, pageSize,
+    sortedJobs, pagedJobs, totalPages, pageSize, masihAda, muatLagi,
     // Kunci lowongan Luna yang didahulukan karena sejalan dengan preferensi (hanya terisi di urutan bawaan).
     pinKeys: sort === 'kecocokan' ? urutRekomendasi.pinKeys : new Set(),
   };

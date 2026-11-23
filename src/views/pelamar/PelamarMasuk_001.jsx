@@ -42,7 +42,7 @@ export default function PelamarMasuk_001({ navigate }) {
     setError('');
     try {
       await login(email.trim(), password);
-      navigate?.('profil-pelamar_001');
+      navigate?.('semua-lowongan_002'); // sudah masuk: langsung ke pencarian lowongan
     } catch (err) {
       setError(LOGIN_ERROR_MESSAGES[err.message] || 'Gagal masuk. Coba lagi beberapa saat lagi.');
     } finally {

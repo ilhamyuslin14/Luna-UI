@@ -101,7 +101,7 @@ export default function PelamarVerifikasiOtp_001({ navigate }) {
     setTimeout(() => { setStep('selesai'); }, 900);
   };
 
-  const keBeranda = () => navigate?.('profil-pelamar_001');
+  const keBeranda = () => navigate?.('semua-lowongan_002');
 
   // Layar "Pendaftaran selesai" tampil sebentar lalu mengalihkan sendiri.
   useEffect(() => {

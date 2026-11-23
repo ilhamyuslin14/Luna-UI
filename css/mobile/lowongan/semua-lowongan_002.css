@@ -134,3 +134,15 @@
 .sl2m-guest-aksi { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sl2m-guest-daftar { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--karir-primary, #FF8D21); color: #fff; font-family: 'Inter Tight', sans-serif; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .sl2m-guest-masuk { border: 0; background: none; padding: 0; font-family: inherit; font-size: 12px; font-weight: 600; color: #9A3412; text-decoration: underline; }
+.sl2m-job-info { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.sl2m-job-posted { font-size: 10.5px; font-weight: 500; color: var(--karir-ink-400, #94A3B8); line-height: 1.2; }
+.sl2m-count { margin: 0 0 10px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14px; font-weight: 600; color: var(--karir-ink-700, #334155); }
+.sl2m-count b { font-weight: 800; color: var(--karir-ink-900, #0F172A); }
+
+/* Bilah cari + Filter/Urutkan menempel di bawah navbar saat daftar digulir. */
+.sl2m-sticky { position: sticky; z-index: 15; display: grid; gap: 10px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--karir-border, #E2E8F0); box-shadow: 0 8px 14px -12px rgba(15, 23, 42, 0.3); }
+.sl2m-sticky .sl2m-search { box-shadow: none; }
+.sl2m-sticky .sl2m-toolbar { padding: 0; background: none; border: 0; }
+.sl2m-hero { padding-bottom: 16px; }
+.sl2m-hero p { margin-bottom: 0; }
+.sl2m-trending-bawah { margin: 0; padding: 12px 16px 0; }

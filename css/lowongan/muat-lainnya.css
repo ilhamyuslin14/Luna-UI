@@ -1,0 +1,5 @@
+.ml-muat { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 22px 0 8px; font-size: 12.5px; color: var(--karir-ink-500, #64748B); }
+.ml-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--karir-border, #E2E8F0); border-top-color: var(--karir-primary, #FF8D21); animation: ml-putar 0.8s linear infinite; }
+.ml-btn { height: 38px; padding: 0 18px; border: 1.5px solid var(--karir-primary, #FF8D21); border-radius: 10px; background: #fff; color: #C2410C; font-family: 'Inter Tight', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; }
+@keyframes ml-putar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ml-spin { animation-duration: 2.4s; } }

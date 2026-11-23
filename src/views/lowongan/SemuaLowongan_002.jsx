@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { halamanRingkas, ELIPSIS } from '../../utils/paginasi.js';
 import { useLocation } from 'react-router-dom';
 import useSemuaLowonganData, { PENGALAMAN_BUCKETS, GAJI_BUCKETS } from '../../hooks/lowongan/useSemuaLowonganData.js';
 import { DROPDOWN_OPTIONS } from '../../utils/dropdownOptions.js';
@@ -8,6 +7,9 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import PelamarNavMenu from '../../components/pelamar/PelamarNavMenu.jsx';
 import CompanyLogoBox from '../../components/lowongan/CompanyLogoBox.jsx';
 import LowonganDrawer from '../../components/lowongan/LowonganDrawer.jsx';
+import KartuLowonganC from '../../components/lowongan/KartuLowonganC.jsx';
+import { VARIAN_KARTU } from '../../data/kartuLowonganConfig.js';
+import MuatLainnya from '../../components/lowongan/MuatLainnya.jsx';
 import KecocokanMini from '../../components/lowongan/KecocokanMini.jsx';
 import useHitungOtomatis from '../../hooks/lowongan/useHitungOtomatis.js';
 import useKecocokanSkor from '../../hooks/lowongan/useKecocokanSkor.js';
@@ -15,6 +17,8 @@ import { bukaLamar } from '../../utils/lamarLowongan.js';
 import LamarCepatModal from '../../components/lowongan/LamarCepatModal.jsx';
 import { ID_REGIONS } from '../../utils/idRegions.js';
 import { bukaLegal } from '../../utils/bukaLegal.js';
+import { formatWaktuPosting } from '../../utils/tanggalPosting.js';
+import { GAJI_TIDAK_DITAMPILKAN } from '../../utils/siklusUpah.js';
 import '../../../css/lowongan/lowongan-laman-karir_001.css';
 import '../../../css/lowongan/semua-lowongan_002.css';
 import '../../../css/pelamar/profil-pelamar_001.css';
@@ -98,8 +102,8 @@ export default function SemuaLowongan_002({ navigate }) {
     sumber, toggleSumber, sumberOptions,
     kota, setKota,
     resetFilters, activeFilterCount,
-    sortedJobs, pagedJobs, totalPages, pageSize, pinKeys,
-  } = useSemuaLowonganData(10, { includeExternal: true, skorMap: skorBeku.current, urutKecocokan: !!isPelamar, posisiPref: pelamarProfile?.pref_posisi, lokasiPref: pelamarProfile?.pref_lokasi });
+    sortedJobs, pagedJobs, masihAda, muatLagi, pinKeys,
+  } = useSemuaLowonganData(10, { bertahap: true, includeExternal: true, skorMap: skorBeku.current, urutKecocokan: !!isPelamar, posisiPref: pelamarProfile?.pref_posisi, lokasiPref: pelamarProfile?.pref_lokasi });
 
   // Datang dari landing pelamar: ?q= (posisi) dan ?kota= mengisi pencarian dan filter kota.
   const { search: urlSearch } = useLocation();
@@ -321,7 +325,7 @@ export default function SemuaLowongan_002({ navigate }) {
 
         <div className="sl2-main" ref={mainRef}>
           <div className="sl2-listing-head">
-            <h2>{sort === 'kecocokan' ? 'Paling cocok untuk kamu' : sort === 'terbaru' ? 'Lowongan terbaru' : 'Semua lowongan'}</h2>
+            <h2>{loading ? 'Memuat lowongan…' : <>Terdapat <b>{sortedJobs.length.toLocaleString('id-ID')}</b> lowongan untuk kamu</>}</h2>
             <div className="sl2-sort-box">
               Urutkan
               <select value={sort} onChange={e => setSort(e.target.value)}>
@@ -359,6 +363,26 @@ export default function SemuaLowongan_002({ navigate }) {
           ) : pagedJobs.length > 0 ? (
             pagedJobs.map(job => {
               const companyName = job.company_name;
+              const skorNode = prosesMap[job.key] || (otomatis.memeriksa && skorMap[job.key] == null)
+                ? <KecocokanMini loading />
+                : skorMap[job.key] != null
+                  ? <KecocokanMini score={skorMap[job.key]} />
+                  : isPelamar
+                    ? <KecocokanMini ghost />
+                    : <KecocokanMini terkunci onClick={(e) => { e.stopPropagation(); navigate?.('pelamar-daftar'); }} />;
+              if (VARIAN_KARTU === 'c') {
+                return (
+                  <KartuLowonganC
+                    key={job.key}
+                    job={job}
+                    aktif={drawerJob?.key === job.key}
+                    logo={<CompanyLogoBox className="kc-logo" src={job.logo_url} alt={companyName} color={avatarColor(companyName)} initials={initials(companyName)} />}
+                    skor={skorNode}
+                    onBuka={() => openJob(job)}
+                    onLamar={(e) => lamar(e, job)}
+                  />
+                );
+              }
               return (
                 <article key={job.key} className={`sl2-job${drawerJob?.key === job.key ? ' active' : ''}`} onClick={() => openJob(job)}>
                   <span className="sl2-job-bar" />
@@ -388,9 +412,12 @@ export default function SemuaLowongan_002({ navigate }) {
                     </div>
 
                     <div className="sl2-job-bottom">
-                      {job.salary_label ? (
-                        <div className={`sl2-job-salary${job.salary_text_only ? ' muted' : ''}`}>{job.salary_label}</div>
-                      ) : <span />}
+                      <div className="sl2-job-info">
+                        {job.salary_label && job.salary_label !== GAJI_TIDAK_DITAMPILKAN && (
+                          <div className={`sl2-job-salary${job.salary_text_only ? ' muted' : ''}`}>{job.salary_label}</div>
+                        )}
+                        {formatWaktuPosting(job.posted_at) && <span className="sl2-job-posted">{formatWaktuPosting(job.posted_at)}</span>}
+                      </div>
                       <div className="sl2-job-cta">
                         <button type="button" className="sl2-job-apply" onClick={e => lamar(e, job)}>Lamar Sekarang <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></button>
                         {job.source_label && <span className="sl2-job-note">Lamar lewat {job.source_label}</span>}
@@ -404,26 +431,7 @@ export default function SemuaLowongan_002({ navigate }) {
             <div className="sl2-empty">Tidak ada lowongan yang cocok dengan pencarian kamu.</div>
           )}
 
-          {!loading && sortedJobs.length > 0 && (
-            <div className="sl2-pagination">
-              <span className="sl2-summary">
-                Menampilkan <b>{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, sortedJobs.length)}</b> dari <b>{sortedJobs.length}</b> lowongan
-              </span>
-              <div className="sl2-page-controls">
-                <button className="sl2-page-btn" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
-                </button>
-                {halamanRingkas(page, totalPages).map((p, i) => p === ELIPSIS ? (
-                  <span key={`e${i}`} className="pg-ellipsis" aria-hidden="true">…</span>
-                ) : (
-                  <button key={p} className={`sl2-page-btn${p === page ? ' active' : ''}`} onClick={() => setPage(p)}>{p}</button>
-                ))}
-                <button className="sl2-page-btn" disabled={page >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
-                </button>
-              </div>
-            </div>
-          )}
+          {!loading && <MuatLainnya masihAda={masihAda} jumlah={pagedJobs.length} onMuat={muatLagi} />}
         </div>
       </section>
 
