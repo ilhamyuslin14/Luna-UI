@@ -42,6 +42,7 @@ export default function SandboxKonfigurasi() {
   const [maksBersamaan, setMaksBersamaan] = useState(3);
   // Mode pembuatan hasil kecocokan CV: 'otomatis' (saat halaman dibuka) atau 'manual' (pelamar klik tombol).
   const [modeKecocokan, setModeKecocokan] = useState('otomatis');
+  const [mesinKecocokan, setMesinKecocokan] = useState('ai'); // 'ai' | 'non_ai': fungsi yang menghitung (terpisah dari mode otomatis/manual)
 
   const defaultPromptJD = `Berdasarkan teks mentah dari Job Description berikut, hasilkan Kriteria Penilaian yang komprehensif dan kembalikan sesuai format JSON yang diminta. Pastikan kriteria yang dibuat relevan, spesifik, dan dapat diukur.`;
   const defaultPromptCV = `Berdasarkan dokumen CV berikut, ekstrak informasi pribadi, pengalaman kerja, pendidikan, dan keahlian yang relevan.`;
@@ -166,6 +167,7 @@ Return purely JSON. No preamble, no markdown.
             psData.forEach(ps => {
               if (ps.type === 'KecocokanCV') {
                 setModeKecocokan(ps.mode_generate === 'manual' ? 'manual' : 'otomatis');
+                setMesinKecocokan(ps.mesin_kecocokan === 'non_ai' ? 'non_ai' : 'ai');
                 if (ps.batas_harian == null) setBatasTanpaLimit(true);
                 else setBatasKecocokan(Math.max(MIN_BATAS_KECOCOKAN, Number(ps.batas_harian)));
                 if (ps.maks_bersamaan != null) setMaksBersamaan(Math.min(20, Math.max(1, Number(ps.maks_bersamaan))));
@@ -410,6 +412,7 @@ Return purely JSON. No preamble, no markdown.
         temperature: configs[type].temperature,
         reasoning_effort: configs[type].reasoning_effort,
         mode_generate: type === 'KecocokanCV' ? modeKecocokan : null,
+        mesin_kecocokan: type === 'KecocokanCV' ? mesinKecocokan : null,
         // Hanya dipakai KecocokanCV; NULL = tanpa batas.
         batas_harian: type === 'KecocokanCV'
           ? (batasTanpaLimit ? null : Math.max(MIN_BATAS_KECOCOKAN, Math.round(Number(batasKecocokan) || MIN_BATAS_KECOCOKAN)))
@@ -692,6 +695,36 @@ Return purely JSON. No preamble, no markdown.
                     />
                     <p className="text-xs text-slate-500 mt-1">Teks mentah dari dokumen akan otomatis disisipkan di bawah prompt ini saat diproses.</p>
                   </div>
+
+                  {type === 'KecocokanCV' && (
+                    <div className="flex flex-col gap-2 mt-2 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                      <label className="text-sm font-semibold text-slate-700">Mesin Penilaian</label>
+                      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Mesin penilaian kecocokan">
+                        {[
+                          { id: 'ai', title: 'AI', desc: 'Dinilai model AI sesuai prompt dan pengaturan di bawah. Bawaan.' },
+                          { id: 'non_ai', title: 'Tanpa AI (percobaan)', desc: 'Dinilai dengan aturan sendiri, tanpa alasan tertulis. Tidak memakai kuota harian.' },
+                        ].map(opt => {
+                          const active = mesinKecocokan === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => setMesinKecocokan(opt.id)}
+                              className={`text-left p-3 rounded-lg border transition-all ${active ? 'bg-orange-50 border-orange-300 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'}`}
+                            >
+                              <span className={`block text-sm font-bold ${active ? 'text-orange-700' : 'text-slate-800'}`}>{opt.title}</span>
+                              <span className="block text-xs text-slate-500 mt-0.5">{opt.desc}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Memilih fungsi yang menghitung, terpisah dari "Cara Hasil Dibuat" di bawah (yang mengatur kapan perhitungan dipicu). Hasil kedua mesin disimpan di tabel sendiri, jadi berpindah mesin tidak menimpa hasil yang lain. Aspek dan bobot penilaian sama. Berlaku sekitar satu menit setelah disimpan.
+                      </p>
+                    </div>
+                  )}
 
                   {type === 'KecocokanCV' && (
                     <div className="flex flex-col gap-2 mt-2 p-4 rounded-xl bg-slate-50 border border-slate-200">

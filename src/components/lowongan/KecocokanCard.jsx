@@ -25,7 +25,7 @@ const TONE = {
 };
 
 // Bagian atas kartu hasil: banner berwarna sesuai tingkat, angka putih besar.
-function ScoreBanner({ score, onRefresh }) {
+function ScoreBanner({ score, onRefresh, tanpaAi }) {
   // Label dihitung dari skor, bukan dari cache, supaya hasil lama tidak merusak tampilan.
   const label = labelFor(score);
   return (
@@ -33,7 +33,7 @@ function ScoreBanner({ score, onRefresh }) {
       <span className="kcc-deco a" />
       <span className="kcc-deco b" />
       <div className="kcc-banner-cap">
-        <span className="kcc-banner-cap-text"><IconSpark />Kecocokan dengan CV kamu</span>
+        <span className="kcc-banner-cap-text"><IconSpark />Kecocokan dengan CV kamu{tanpaAi ? ' · tanpa AI' : ''}</span>
         {onRefresh && (
           <button type="button" className="kcc-refresh" onClick={onRefresh} title="Hitung ulang kecocokan" aria-label="Hitung ulang kecocokan">
             <IconRefresh />
@@ -51,7 +51,7 @@ function ScoreBanner({ score, onRefresh }) {
 // Kartu "Kecocokan dengan CV kamu" di laman detail lowongan (Luna & eksternal).
 // Hasilnya dari edge function hitung-kecocokan (lihat useKecocokan).
 export default function KecocokanCard({ jobKey, jobTitle, navigate, varian = VARIAN_KECOCOKAN_DEFAULT, onHasil, tundaOtomatis = 0 }) {
-  const { state, step, result, message, retry, generate, regenerate } = useKecocokan({ jobKey, jobTitle, tundaOtomatis });
+  const { state, step, result, message, usang, retry, generate, regenerate } = useKecocokan({ jobKey, jobTitle, tundaOtomatis });
   const go = (menu) => (navigate ? navigate(menu) : (window.location.href = `/?view=${menu}`));
   const isDone = state === 'done' && result;
 
@@ -128,7 +128,10 @@ export default function KecocokanCard({ jobKey, jobTitle, navigate, varian = VAR
 
       {isDone && (
         <>
-          <ScoreBanner score={result.score} onRefresh={regenerate} />
+          <ScoreBanner score={result.score} onRefresh={regenerate} tanpaAi={result.mesin === 'non_ai'} />
+          {usang && (
+            <div className="kcc-body"><p className="kcc-hint">Skor ini dihitung dari CV kamu yang sebelumnya. Klik ikon segarkan di atas untuk menghitung ulang.</p></div>
+          )}
           {varian === 'lengkap' && (
           <div className="kcc-body kcc-done-body">
             {result.pros.length > 0 && (

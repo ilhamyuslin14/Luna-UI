@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { supabase } from '../../config/supabase.js';
+import { bacaMesin, tabelHasil } from '../../services/kecocokanMesin.js';
 import { ikutiHasil, ikutiStatus, kunciSedangDihitung } from '../../services/kecocokanService.js';
 
 // Skor kecocokan CV yang sudah pernah dihitung untuk pelamar yang login, per lowongan
@@ -15,10 +16,9 @@ export default function useKecocokanSkor() {
   useEffect(() => {
     if (!isPelamar || !user?.id) { setSkorMap({}); setSiap(false); return undefined; }
     let active = true;
-    supabase
-      .from('pelamar_kecocokan')
-      .select('job_key, score')
-      .eq('pelamar_id', user.id)
+    // Skor dibaca dari tabel milik mesin yang sedang dipakai (AI atau tanpa AI).
+    bacaMesin()
+      .then((mesin) => supabase.from(tabelHasil(mesin)).select('job_key, score').eq('pelamar_id', user.id))
       .then(({ data, error }) => {
         if (!active) return;
         if (!error && data) setSkorMap(Object.fromEntries(data.map(r => [r.job_key, r.score])));

@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase.js';
+import { bacaMesin, fungsiHitung } from './kecocokanMesin.js';
 
 // Perhitungan kecocokan CV berjalan di server (edge function) dan bisa makan beberapa detik.
 // Permintaan yang sedang berjalan dicatat di sini, di luar komponen, supaya:
@@ -20,8 +21,9 @@ export function mulaiHitung(pelamarId, jobKey, force = false) {
   if (berjalan) return berjalan;
 
   const job = { mulai: Date.now() };
-  job.promise = supabase.functions
-    .invoke('hitung-kecocokan', { body: { jobKey, force: !!force } })
+  // Fungsi yang menghitung dipilih dari mesin di Sandbox (AI atau tanpa AI); bentuk responsnya sama.
+  job.promise = bacaMesin()
+    .then((mesin) => supabase.functions.invoke(fungsiHitung(mesin), { body: { jobKey, force: !!force } }))
     .catch((err) => ({ data: null, error: err }))
     .then((res) => {
       pending.delete(key);

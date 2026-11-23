@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { supabase } from '../../config/supabase.js';
 import { getPelamarResume } from '../../services/pelamarResumeService.js';
 import { mulaiHitung, sedangDihitung } from '../../services/kecocokanService.js';
+import { bacaMesin, mesinTersimpan, tabelHasil, MESIN_AI } from '../../services/kecocokanMesin.js';
 import { STEPS, dummyResult } from './useKecocokanDummy.js';
 
 // Kecocokan CV pelamar dengan satu lowongan. Hasil dihitung edge function
@@ -15,10 +16,14 @@ import { STEPS, dummyResult } from './useKecocokanDummy.js';
 //   ?kecocokan=guest | no-cv | ready | processing | done | error | limit
 
 const STEP_MS = 1100;
-const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // lebih lama dari ini dihitung ulang (lowongan bisa berubah)
+// Hasil yang sudah pernah dibaca atau dihitung di sesi ini, per pelamar dan lowongan. Panel detail yang dibuka lagi
+// langsung menampilkan hasilnya tanpa membaca database dan tanpa layar "memeriksa".
+const cacheHasil = new Map(); // `${mesin}:${userId}:${jobKey}` -> { result, usang } (per mesin, supaya hasil AI dan tanpa AI tidak tertukar)
+if (typeof window !== 'undefined') window.addEventListener('luna:profil-diperbarui', () => cacheHasil.clear());
 
-function rowToResult(row) {
+function rowToResult(row, mesin = MESIN_AI) {
   return {
+    mesin,
     score: row.score,
     label: row.label,
     pros: row.pros || [],
@@ -36,6 +41,8 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
   const [step, setStep] = useState(0);
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
+  const [usang, setUsang] = useState(false); // hasil tersimpan dihitung dari CV yang berbeda dengan CV sekarang
+  const mesinRef = useRef(mesinTersimpan() || MESIN_AI); // mesin yang dipakai (dari Sandbox)
   const timers = useRef([]);
   const runId = useRef(0);
 
@@ -66,6 +73,8 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
         return;
       }
       setResult(data.result);
+      setUsang(false);
+      if (user?.id) cacheHasil.set(`${mesinRef.current}:${user.id}:${jobKey}`, { result: data.result, usang: false });
       setState('done');
     } catch (err) {
       if (runId.current !== id) return;
@@ -73,13 +82,14 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
       clearTimers();
       setState('error');
     }
-  }, []);
+  }, [jobKey, user?.id]);
 
   const hitung = useCallback((force) => {
     clearTimers();
     const id = ++runId.current;
     setResult(null);
     setMessage('');
+    setUsang(false);
     setState('processing');
     const job = mulaiHitung(user?.id, jobKey, force);
     startSteps(id, Date.now() - job.mulai);
@@ -118,26 +128,46 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
       return () => { active = false; clearTimers(); };
     }
 
+    // Sudah pernah dibaca atau dihitung: tampilkan langsung, tanpa layar "memeriksa".
+    const mesinSekarang = mesinTersimpan();
+    if (mesinSekarang) {
+      mesinRef.current = mesinSekarang;
+      const tersimpan = cacheHasil.get(`${mesinSekarang}:${user.id}:${jobKey}`);
+      if (tersimpan) { setResult(tersimpan.result); setUsang(tersimpan.usang); setMessage(''); setState('done'); return undefined; }
+    }
+
     setState('checking');
     (async () => {
       try {
-        const resume = await getPelamarResume(user.id);
+        const mesin = await bacaMesin();
+        if (!active) return;
+        mesinRef.current = mesin;
+        const kunci = `${mesin}:${user.id}:${jobKey}`;
+        const tersimpan = cacheHasil.get(kunci);
+        if (tersimpan) { setResult(tersimpan.result); setUsang(tersimpan.usang); setMessage(''); setState('done'); return; }
+
+        // CV dan hasil tersimpan dibaca bersamaan, bukan satu per satu.
+        const [resume, { data: row, error }] = await Promise.all([
+          getPelamarResume(user.id),
+          supabase
+            .from(tabelHasil(mesin))
+            .select('*')
+            .eq('pelamar_id', user.id)
+            .eq('job_key', jobKey)
+            .maybeSingle(),
+        ]);
         if (!active) return;
         if (!resume) { setState('no-cv'); return; }
 
-        const { data: row, error } = await supabase
-          .from('pelamar_kecocokan')
-          .select('*')
-          .eq('pelamar_id', user.id)
-          .eq('job_key', jobKey)
-          .maybeSingle();
-        if (!active) return;
-
-        const fresh = row
-          && !error
-          && row.resume_hash === (resume.file_hash || null)
-          && Date.now() - new Date(row.updated_at || row.created_at).getTime() < CACHE_MAX_AGE_MS;
-        if (fresh) { setResult(rowToResult(row)); setState('done'); return; }
+        // Hasil yang sudah ada selalu dipakai. Perhitungan otomatis hanya untuk lowongan yang belum punya skor;
+        // kalau CV berubah sejak itu, pelamar diberi tahu dan memilih sendiri untuk menghitung ulang.
+        if (row && !error) {
+          const hasil = rowToResult(row, mesin);
+          const beda = row.resume_hash !== (resume.file_hash || null);
+          cacheHasil.set(kunci, { result: hasil, usang: beda });
+          setResult(hasil); setUsang(beda); setState('done');
+          return;
+        }
 
         // Mode (otomatis/manual) diatur dari Sandbox. Gagal membacanya = otomatis, seperti semula.
         let manual = false;
@@ -149,8 +179,8 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
         if (manual) { setState('ready'); return; }
 
         // Jeda opsional (panel detail di daftar lowongan): lowongan yang hanya dilewati saat
-        // menelusuri cepat tidak memicu perhitungan AI.
-        if (tundaOtomatis > 0) {
+        // menelusuri cepat tidak memicu perhitungan AI. Penilaian tanpa AI gratis, jadi tanpa jeda.
+        if (tundaOtomatis > 0 && mesin !== 'non_ai') {
           timers.current.push(setTimeout(() => { if (active) hitung(false); }, tundaOtomatis));
           return;
         }
@@ -170,5 +200,5 @@ export default function useKecocokan({ jobKey, jobTitle, tundaOtomatis = 0 }) {
   // Prototipe: hitung ulang paksa (abaikan cache). Tetap memakai kuota harian.
   const regenerate = useCallback(() => hitung(true), [hitung]);
 
-  return { state, step, result, message, retry, generate, regenerate, isDemoParam: !!demo };
+  return { state, step, result, message, usang, retry, generate, regenerate, isDemoParam: !!demo };
 }
