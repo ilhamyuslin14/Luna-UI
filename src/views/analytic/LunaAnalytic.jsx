@@ -1,13 +1,47 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabaseProd } from '../../config/supabaseProduction.js';
+import RincianLowongan from './RincianLowongan.jsx';
+import TrenLowongan from './TrenLowongan.jsx';
+import DaftarLowongan from './DaftarLowongan.jsx';
+import { utcKan, tanggalWib } from './waktu.js';
 import '../../../css/analytic/analytic.css';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend
 } from 'recharts';
 
-export default function LunaAnalytic({ navigate }) {
+// Supabase membatasi satu permintaan pada 1.000 baris, jadi tabel dibaca per halaman sampai habis.
+// buatQuery harus mengembalikan query baru dengan urutan yang stabil.
+async function ambilSemua(buatQuery) {
+  const UKURAN = 1000;
+  const rows = [];
+  for (let awal = 0; ; awal += UKURAN) {
+    const { data, error } = await buatQuery().range(awal, awal + UKURAN - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < UKURAN) return { data: rows, error: null };
+  }
+}
+
+// Status kembali recruiter, hanya dari last_login_at terhadap tanggal daftar (WIB):
+//   sudah login lagi setelah hari daftar -> menurut berapa hari lalu login terakhirnya
+//   belum login lagi setelah hari daftar -> menurut berapa hari lalu dia daftar (makin lama makin besar kemungkinan lupa)
+// Nilai segmen_retensi dipakai untuk filter, warna, dan urutan; label panjang hanya untuk tampilan.
+const LABEL_RETENSI = {
+  'Aktif': 'Aktif (login 7 hari terakhir)',
+  'Mulai menjauh': 'Mulai menjauh (login 8-30 hari lalu)',
+  'Lama tidak kembali': 'Lama tidak kembali (login > 30 hari lalu)',
+  'Baru daftar': 'Baru daftar (<= 7 hari, belum login lagi)',
+  'Belum kembali': 'Belum kembali (daftar 8-30 hari lalu)',
+  'Kemungkinan lupa': 'Kemungkinan lupa (daftar > 30 hari lalu, belum login lagi)',
+};
+const URUTAN_RETENSI = Object.keys(LABEL_RETENSI);
+const hariWib = (v) => Math.round((Date.parse(tanggalWib(new Date())) - Date.parse(tanggalWib(v))) / 86400000);
+const teksHari = (n) => (n <= 0 ? 'hari ini' : `${n} hari lalu`);
+
+export default function LunaAnalytic({ navigate, isEmbedded }) {
   const [data, setData] = useState([]);
+  const [lowonganLuna, setLowonganLuna] = useState([]); // semua lowongan buatan Luna, untuk tren posisi dan daftar lowongan
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
@@ -21,9 +55,6 @@ export default function LunaAnalytic({ navigate }) {
   const [sortColumn, setSortColumn] = useState('tanggal_daftar');
   const [sortDirection, setSortDirection] = useState('desc'); // 'asc' or 'desc'
   const [activeUserDetail, setActiveUserDetail] = useState(null);
-  const [userCandidates, setUserCandidates] = useState([]);
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
-  const [candidateFilter, setCandidateFilter] = useState('real'); // 'real', 'all', 'contoh'
 
   // Advanced Query Builder Filter States (GA4 / SQL style)
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
@@ -47,7 +78,6 @@ export default function LunaAnalytic({ navigate }) {
     { key: 'total_lowongan_asli', label: 'Total Lowongan Asli', type: 'number' },
     { key: 'lowongan_terbit_asli', label: 'Lowongan Terbit Asli', type: 'number' },
     { key: 'total_kandidat', label: 'Total Kandidat Riil', type: 'number' },
-    { key: 'hari_aktif', label: 'Hari Aktif (Buka Apps)', type: 'number' },
     { key: 'umur_akun_hari', label: 'Umur Akun (Hari)', type: 'number' }
   ];
 
@@ -177,12 +207,275 @@ export default function LunaAnalytic({ navigate }) {
     try {
       setLoading(true);
       setError(null);
-      const { data: rows, error: err } = await supabaseProd
-        .from('v_luna_persona_analytics')
-        .select('*');
 
-      if (err) throw err;
-      setData(rows || []);
+      // Tarik tabel-tabel data produksi langsung secara paralel tanpa bergantung pada DB View
+      const [
+        usersRes,
+        orgsRes,
+        utmRes,
+        jobsRes,
+        candsRes
+      ] = await Promise.all([
+        // 1. live_users
+        ambilSemua(() => supabaseProd
+          .from('live_users')
+          .select('id, nama, email, no_hp, whatsapp_number, jabatan, oauth_provider, luna_reference_from, organization_id, nama_perusahaan, industri, jumlah_karyawan, lokasi, is_deleted, created_at, last_login_at')
+          .eq('is_deleted', false)
+          .order('id')),
+
+        // 2. organizations
+        ambilSemua(() => supabaseProd
+          .from('organizations')
+          .select('id, company_name, company_industry, company_size, business_type, founded_year, location_city, location_address, office_address, website_url, social_instagram, social_linkedin')
+          .order('id')),
+
+        // 3. utm_tracking (hanya user_type = live)
+        ambilSemua(() => supabaseProd
+          .from('utm_tracking')
+          .select('user_id, user_device, referrer, utm_source, utm_medium, utm_campaign, utm_content, utm_term, gclid, fbclid, created_at')
+          .eq('user_type', 'live')
+          .order('created_at', { ascending: true })
+          .order('user_id')),
+
+        // 4. lowongan (termasuk yang diarsipkan: pelamarnya tetap dihitung)
+        ambilSemua(() => supabaseProd
+          .from('lowongan')
+          .select('id, user_id, nama_jabatan, status, is_published, created_by_ai, jumlah_rekrut, is_archived, source_host, page_views, created_at, lokasi, upah_minimum, upah_maksimum')
+          .order('id')),
+
+        // 5. luna_candidates_lowongan (pelamar per lowongan). Tabel luna_candidates tidak lagi bisa
+        //    dibaca dengan anon key (mengembalikan 0 baris tanpa error).
+        ambilSemua(() => supabaseProd
+          .from('luna_candidates_lowongan')
+          .select('id, candidate_id, lowongan_id, created_at')
+          .order('id'))
+      ]);
+
+      const gagal = [usersRes, orgsRes, utmRes, jobsRes, candsRes].find(r => r.error);
+      if (gagal) throw gagal.error;
+
+      const rawUsers = utcKan(usersRes.data, 'created_at', 'last_login_at');
+      const orgs = orgsRes.data || [];
+      const utmRows = utmRes.data || [];
+      const jobs = utcKan(jobsRes.data, 'created_at');
+      const cands = utcKan(candsRes.data, 'created_at');
+
+      // Map organizations by id
+      const orgMap = new Map();
+      orgs.forEach(o => orgMap.set(Number(o.id), o));
+
+      // Map utm (ambil jejak paling awal per user_id)
+      const utmMap = new Map();
+      utmRows.forEach(u => {
+        const uid = Number(u.user_id);
+        if (uid > 0 && !utmMap.has(uid)) {
+          utmMap.set(uid, u);
+        }
+      });
+
+      // Agregasi lowongan asli per user_id (bukan Contoh - %)
+      const jobMap = new Map();
+      jobs.forEach(j => {
+        if (j.is_archived !== false) return;
+        const title = (j.nama_jabatan || '').toLowerCase();
+        if (title.startsWith('contoh -')) return;
+
+        const uid = Number(j.user_id);
+        if (!jobMap.has(uid)) {
+          jobMap.set(uid, {
+            total_lowongan_asli: 0,
+            lowongan_aktif_asli: 0,
+            lowongan_terbit_asli: 0,
+            lowongan_via_ai: 0,
+            total_kuota_rekrut: 0,
+            lowongan_impor: 0,
+            lowongan_impor_terbit: 0
+          });
+        }
+        const m = jobMap.get(uid);
+        // Lowongan hasil impor job portal (punya sumber luar) dihitung terpisah dari lowongan buatan Luna.
+        if (j.source_host) {
+          m.lowongan_impor += 1;
+          if (j.is_published === true) m.lowongan_impor_terbit += 1;
+          return;
+        }
+        m.total_lowongan_asli += 1;
+        if ((j.status || '').toLowerCase() === 'aktif') m.lowongan_aktif_asli += 1;
+        if (j.is_published === true) m.lowongan_terbit_asli += 1;
+        if (j.created_by_ai === true) m.lowongan_via_ai += 1;
+        m.total_kuota_rekrut += (Number(j.jumlah_rekrut) || 0);
+      });
+
+      // Agregasi pelamar per pemilik lowongan (di luar lowongan contoh). Satu orang yang melamar
+      // ke beberapa lowongan milik recruiter yang sama dihitung sekali.
+      const jobById = new Map(jobs.map(j => [String(j.id), j]));
+      const candUserSetMap = new Map();
+      cands.forEach(c => {
+        const job = jobById.get(String(c.lowongan_id));
+        if (!job || (job.nama_jabatan || '').toLowerCase().startsWith('contoh -')) return;
+        const uid = String(job.user_id);
+        if (!candUserSetMap.has(uid)) candUserSetMap.set(uid, new Set());
+        candUserSetMap.get(uid).add(String(c.candidate_id));
+      });
+
+      // Filter anti-tester & susun dataset analitik
+      const filteredUsers = rawUsers.filter(u => {
+        const email = (u.email || '').toLowerCase();
+        const nama = (u.nama || '').toLowerCase();
+        const org = orgMap.get(Number(u.organization_id));
+        const comp = (org?.company_name || u.nama_perusahaan || '').toLowerCase();
+
+        const isTesterEmail = 
+          email.endsWith('@murkstar.com') ||
+          email.endsWith('@mailinator.com') ||
+          email.endsWith('@fidhost.com') ||
+          email.endsWith('@neowd.com') ||
+          email.endsWith('@prorises.com') ||
+          email.endsWith('@soppat.com') ||
+          email.includes('test');
+
+        const isTesterNama = nama.includes('test');
+        const isTesterComp = comp.includes('test') || comp.includes('slythrn') || comp.includes('404 not found');
+
+        return !isTesterEmail && !isTesterNama && !isTesterComp;
+      });
+
+      const now = new Date();
+      const compiledRows = filteredUsers.map(u => {
+        const org = orgMap.get(Number(u.organization_id));
+        const utm = utmMap.get(Number(u.id));
+        const jm = jobMap.get(Number(u.id)) || {
+          total_lowongan_asli: 0,
+          lowongan_aktif_asli: 0,
+          lowongan_terbit_asli: 0,
+          lowongan_via_ai: 0,
+          total_kuota_rekrut: 0,
+          lowongan_impor: 0,
+          lowongan_impor_terbit: 0
+        };
+
+        // Pelamar pada lowongan milik recruiter ini
+        const total_kandidat = candUserSetMap.get(String(u.id))?.size || 0;
+
+        // Klasifikasi Perangkat & OS
+        const dev = (utm?.user_device || '').toLowerCase();
+        let kategori_perangkat = 'Unknown / Direct';
+        if (dev.includes('mobile') || dev.includes('android') || dev.includes('iphone')) kategori_perangkat = 'Mobile';
+        else if (dev.includes('tablet') || dev.includes('ipad')) kategori_perangkat = 'Tablet';
+        else if (dev.includes('windows') || dev.includes('macintosh') || dev.includes('linux')) kategori_perangkat = 'Desktop';
+
+        let sistem_operasi = '-';
+        if (dev.includes('windows')) sistem_operasi = 'Windows';
+        else if (dev.includes('android')) sistem_operasi = 'Android';
+        else if (dev.includes('iphone') || dev.includes('ipad')) sistem_operasi = 'iOS';
+        else if (dev.includes('macintosh')) sistem_operasi = 'macOS';
+        else if (dev.includes('linux')) sistem_operasi = 'Linux';
+
+        // Channel Akuisisi
+        let channel_akuisisi = 'Direct / Organic';
+        if (utm?.gclid || (utm?.utm_source || '').toLowerCase().includes('google')) {
+          channel_akuisisi = 'Google Ads (Paid Search)';
+        } else if (
+          utm?.fbclid ||
+          (utm?.utm_source || '').toLowerCase().includes('meta') ||
+          (utm?.utm_source || '').toLowerCase().includes('facebook') ||
+          (utm?.utm_source || '').toLowerCase().includes('instagram')
+        ) {
+          channel_akuisisi = 'Meta Ads (Paid Social)';
+        } else if (utm?.utm_source) {
+          channel_akuisisi = utm.utm_source;
+        }
+
+        // Umur akun dan status kembali (hanya dari last_login_at)
+        const createdAtDate = u.created_at ? new Date(u.created_at) : now;
+        const umur_akun_hari = hariWib(createdAtDate);
+        const sudah_kembali = !!u.last_login_at && tanggalWib(u.last_login_at) > tanggalWib(createdAtDate);
+        const hari_sejak_login = sudah_kembali ? hariWib(u.last_login_at) : null;
+        let segmen_retensi;
+        if (sudah_kembali) segmen_retensi = hari_sejak_login <= 7 ? 'Aktif' : hari_sejak_login <= 30 ? 'Mulai menjauh' : 'Lama tidak kembali';
+        else segmen_retensi = umur_akun_hari <= 7 ? 'Baru daftar' : umur_akun_hari <= 30 ? 'Belum kembali' : 'Kemungkinan lupa';
+
+        return {
+          user_id: u.id,
+          nama_pengguna: u.nama || '-',
+          email: u.email || '-',
+          no_kontak: u.no_hp || u.whatsapp_number || '-',
+          jabatan: u.jabatan || '-',
+          metode_login: u.oauth_provider || 'email_password',
+          sumber_info_kuesioner: u.luna_reference_from || '-',
+
+          organization_id: u.organization_id,
+          company_id: u.organization_id,
+          nama_perusahaan: org?.company_name || u.nama_perusahaan || '-',
+          industri: org?.company_industry || u.industri || '-',
+          ukuran_perusahaan: org?.company_size || u.jumlah_karyawan || '-',
+          tipe_bisnis: org?.business_type || '-',
+          tahun_berdiri: org?.founded_year || null,
+          kota: org?.location_city || u.lokasi || '-',
+          alamat_kantor: org?.location_address || org?.office_address || '-',
+          website_url: org?.website_url || '-',
+          instagram: org?.social_instagram || '-',
+          linkedin: org?.social_linkedin || '-',
+
+          kategori_perangkat,
+          sistem_operasi,
+
+          channel_akuisisi,
+          kampanye_iklan: utm?.utm_campaign || '-',
+          materi_iklan: utm?.utm_content || '-',
+          kata_kunci_iklan: utm?.utm_term || '-',
+
+          total_lowongan_asli: jm.total_lowongan_asli,
+          lowongan_aktif_asli: jm.lowongan_aktif_asli,
+          lowongan_terbit_asli: jm.lowongan_terbit_asli,
+          lowongan_via_ai: jm.lowongan_via_ai,
+          total_kuota_rekrut: jm.total_kuota_rekrut,
+          lowongan_impor: jm.lowongan_impor,
+          lowongan_impor_terbit: jm.lowongan_impor_terbit,
+
+          total_kandidat,
+          total_pelamar_asli: total_kandidat,
+
+          tanggal_daftar: u.created_at,
+          umur_akun_hari,
+          terakhir_login: u.last_login_at,
+          sudah_kembali,
+          hari_sejak_login,
+          segmen_retensi
+        };
+      });
+
+      // Urutkan default: tanggal daftar terbaru
+      compiledRows.sort((a, b) => new Date(b.tanggal_daftar) - new Date(a.tanggal_daftar));
+
+      setData(compiledRows);
+
+      // Waktu melamar per lowongan; satu orang dihitung sekali per lowongan.
+      const lamaranPerJob = new Map();
+      cands.forEach(c => {
+        const key = String(c.lowongan_id);
+        if (!lamaranPerJob.has(key)) lamaranPerJob.set(key, new Map());
+        lamaranPerJob.get(key).set(String(c.candidate_id), c.created_at);
+      });
+      const perusahaanByUser = new Map(compiledRows.map(r => [Number(r.user_id), r.nama_perusahaan]));
+      setLowonganLuna(jobs
+        .filter(j => !j.source_host
+          && !(j.nama_jabatan || '').toLowerCase().startsWith('contoh -')
+          && perusahaanByUser.has(Number(j.user_id)))
+        .map(j => ({
+          id: j.id,
+          user_id: Number(j.user_id),
+          judul: j.nama_jabatan || '',
+          perusahaan: perusahaanByUser.get(Number(j.user_id)),
+          dilihat: j.page_views || 0,
+          dibuat: j.created_at,
+          terbit: j.is_published === true,
+          arsip: j.is_archived !== false,
+          lokasi: j.lokasi || '',
+          gajiMin: j.upah_minimum || 0,
+          gajiMaks: j.upah_maksimum || 0,
+          pelamar: [...(lamaranPerJob.get(String(j.id))?.values() || [])],
+        })));
     } catch (err) {
       console.error('Error fetching analytics:', err);
       setError(err.message || 'Gagal memuat data analitik dari DB Production');
@@ -194,45 +487,6 @@ export default function LunaAnalytic({ navigate }) {
   useEffect(() => {
     fetchData();
   }, []);
-
-  // Fetch candidate list when activeUserDetail is selected
-  useEffect(() => {
-    if (!activeUserDetail) {
-      setUserCandidates([]);
-      setCandidateFilter('real');
-      return;
-    }
-
-    setCandidateFilter('real');
-    const fetchUserCandidates = async () => {
-      try {
-        setLoadingCandidates(true);
-        const orgId = activeUserDetail.organization_id ? String(activeUserDetail.organization_id) : null;
-        const compId = activeUserDetail.company_id ? String(activeUserDetail.company_id) : null;
-        const uid = String(activeUserDetail.user_id);
-
-        // Build OR condition matching exactly how total_kandidat is computed
-        const orConditions = [`user_id.eq.${uid}`];
-        if (orgId) orConditions.push(`company_id.eq.${orgId}`);
-        if (compId && compId !== orgId) orConditions.push(`company_id.eq.${compId}`);
-
-        const { data: cands, error: cErr } = await supabaseProd
-          .from('v_luna_user_candidates')
-          .select('*')
-          .or(orConditions.join(','))
-          .order('created_at', { ascending: false });
-
-        if (cErr) throw cErr;
-        setUserCandidates(cands || []);
-      } catch (err) {
-        console.error('Error fetching candidate details:', err);
-      } finally {
-        setLoadingCandidates(false);
-      }
-    };
-
-    fetchUserCandidates();
-  }, [activeUserDetail]);
 
   // Handle clickable column header sorting (3 states: desc -> asc -> default/deselect)
   const handleSortHeader = (columnKey) => {
@@ -277,7 +531,7 @@ export default function LunaAnalytic({ navigate }) {
   const handleDatePresetChange = (preset) => {
     setDatePreset(preset);
     const today = new Date();
-    const formatDate = (d) => d.toISOString().split('T')[0];
+    const formatDate = (d) => tanggalWib(d);
 
     if (preset === 'all') {
       setStartDate('');
@@ -316,7 +570,7 @@ export default function LunaAnalytic({ navigate }) {
         (item.industri && item.industri.toLowerCase().includes(search.toLowerCase()));
 
       const matchChannel =
-        selectedChannel === 'ALL' || item.channel_akuisisi === selectedChannel;
+        selectedChannel === 'ALL' || item.channel_akuisisi.startsWith(selectedChannel);
       const matchDevice =
         selectedDevice === 'ALL' || item.kategori_perangkat === selectedDevice;
       const matchRetention =
@@ -325,7 +579,7 @@ export default function LunaAnalytic({ navigate }) {
       // Date Range Match
       let matchDate = true;
       if (item.tanggal_daftar) {
-        const itemDateStr = item.tanggal_daftar.split('T')[0];
+        const itemDateStr = tanggalWib(item.tanggal_daftar);
         if (startDate && itemDateStr < startDate) matchDate = false;
         if (endDate && itemDateStr > endDate) matchDate = false;
       }
@@ -343,9 +597,8 @@ export default function LunaAnalytic({ navigate }) {
 
       // Custom priority for retention status
       if (sortColumn === 'segmen_retensi') {
-        const order = { 'Active': 1, 'At Risk': 2, 'Dormant': 3 };
-        const rankA = order[valA] || 4;
-        const rankB = order[valB] || 4;
+        const rankA = URUTAN_RETENSI.indexOf(valA) + 1 || 99;
+        const rankB = URUTAN_RETENSI.indexOf(valB) + 1 || 99;
         return sortDirection === 'asc' ? rankA - rankB : rankB - rankA;
       }
 
@@ -369,7 +622,7 @@ export default function LunaAnalytic({ navigate }) {
   const periodData = useMemo(() => {
     return data.filter((item) => {
       if (item.tanggal_daftar) {
-        const itemDateStr = item.tanggal_daftar.split('T')[0];
+        const itemDateStr = tanggalWib(item.tanggal_daftar);
         if (startDate && itemDateStr < startDate) return false;
         if (endDate && itemDateStr > endDate) return false;
       }
@@ -394,15 +647,26 @@ export default function LunaAnalytic({ navigate }) {
     const totalRecruiters = dateFilteredData.length;
     const totalPublishedJobs = dateFilteredData.reduce((acc, curr) => acc + (curr.lowongan_terbit_asli || 0), 0);
     const totalCompanyCandidates = dateFilteredData.reduce((acc, curr) => acc + (curr.total_kandidat || 0), 0);
-    const activeUsers = dateFilteredData.filter((item) => item.segmen_retensi === 'Active').length;
+    const activeUsers = dateFilteredData.filter((item) => item.segmen_retensi === 'Aktif').length;
     const activeRate = totalRecruiters > 0 ? Math.round((activeUsers / totalRecruiters) * 100) : 0;
 
-    // Drop-off / Single visit rate: user who only logged in on 1 day (or 0) and never returned
-    const dropOffUsers = dateFilteredData.filter((item) => (Number(item.hari_aktif) || 0) <= 1).length;
-    const dropOffRate = totalRecruiters > 0 ? Math.round((dropOffUsers / totalRecruiters) * 100) : 0;
+    // Drop out: belum login lagi sejak daftar. Hanya akun yang daftar lebih dari 7 hari lalu yang dinilai,
+    // karena akun yang lebih baru belum sempat kembali.
+    const layak = dateFilteredData.filter((item) => item.umur_akun_hari > 7);
+    const dropOffUsers = layak.filter((item) => !item.sudah_kembali).length;
+    const dropOffLupa = layak.filter((item) => !item.sudah_kembali && item.umur_akun_hari > 30).length;
+    const dropOffRate = layak.length > 0 ? Math.round((dropOffUsers / layak.length) * 100) : 0;
 
-    return { totalRecruiters, totalPublishedJobs, totalCompanyCandidates, activeUsers, activeRate, dropOffUsers, dropOffRate };
+    const totalImportedJobs = dateFilteredData.reduce((acc, curr) => acc + (curr.lowongan_impor_terbit || 0), 0);
+
+    return { totalImportedJobs, totalRecruiters, totalPublishedJobs, totalCompanyCandidates, activeUsers, activeRate, dropOffUsers, dropOffLupa, dropOffEligible: layak.length, dropOffRate };
   }, [dateFilteredData]);
+
+  // Tren posisi mengikuti recruiter yang lolos filter di atas
+  const trenLowongan = useMemo(() => {
+    const ids = new Set(dateFilteredData.map((item) => Number(item.user_id)));
+    return lowonganLuna.filter((j) => j.terbit && !j.arsip && ids.has(j.user_id));
+  }, [lowonganLuna, dateFilteredData]);
 
   // Chart: Acquisition Channel Breakdown
   const channelChartData = useMemo(() => {
@@ -484,28 +748,10 @@ export default function LunaAnalytic({ navigate }) {
     ];
   }, [dateFilteredData]);
 
-  // Chart 3: Retention Days Opening Apps (Jumlah Hari Aktif / Login)
-  const activeDaysData = useMemo(() => {
-    let days0 = 0;
-    let days1 = 0;
-    let days2 = 0;
-    let days3Plus = 0;
-
-    dateFilteredData.forEach((item) => {
-      const days = Number(item.hari_aktif) || 0;
-      if (days === 0) days0 += 1;
-      else if (days === 1) days1 += 1;
-      else if (days === 2) days2 += 1;
-      else days3Plus += 1;
-    });
-
-    return [
-      { name: '0 Hari (Tidak Ada Log)', value: days0 },
-      { name: '1 Hari (Hanya Hari Daftar)', value: days1 },
-      { name: '2 Hari (Kembali di Hari Lain)', value: days2 },
-      { name: '3+ Hari (Pengguna Berulang)', value: days3Plus }
-    ];
-  }, [dateFilteredData]);
+  // Chart 3: status kembali recruiter (dari login terakhir)
+  const activeDaysData = useMemo(() => (
+    URUTAN_RETENSI.map((name) => ({ name, value: dateFilteredData.filter((item) => item.segmen_retensi === name).length }))
+  ), [dateFilteredData]);
 
   // Chart: Monthly Cohort Conversion Funnel (Agustus 2026 ke atas, termasuk data perangkat)
   const monthlyChartData = useMemo(() => {
@@ -598,7 +844,7 @@ export default function LunaAnalytic({ navigate }) {
   const PIE_COLORS_CHANNEL = ['#0284c7', '#a855f7', '#64748b', '#f59e0b'];
   const PIE_COLORS_DEVICE = ['#3b82f6', '#10b981', '#f97316', '#64748b'];
   const PIE_COLORS_JOBS = ['#94a3b8', '#0ea5e9', '#10b981'];
-  const BAR_COLORS_DAYS = ['#cbd5e1', '#60a5fa', '#34d399', '#f59e0b'];
+  const BAR_COLORS_DAYS = ['#4f46e5', '#818cf8', '#c7d2fe', '#e2e8f0', '#94a3b8', '#64748b'];
 
   const renderSortArrow = (columnKey) => {
     if (sortColumn !== columnKey) return <span className="luna-sort-icon">⇅</span>;
@@ -739,11 +985,13 @@ export default function LunaAnalytic({ navigate }) {
 
         <div className="luna-analytic-card">
           <div className="luna-analytic-card-header">
-            <span>Lowongan Asli Terbit</span>
+            <span>Lowongan Terbit di Luna</span>
             <div className="luna-analytic-card-icon" style={{ color: '#10b981' }}>📢</div>
           </div>
           <div className="luna-analytic-card-value">{loading ? '...' : metrics.totalPublishedJobs}</div>
-          <div className="luna-analytic-card-footer">Tayang live di portal karir publik</div>
+          <div className="luna-analytic-card-footer">
+            Dibuat di Luna{metrics.totalImportedJobs > 0 ? ` · + ${metrics.totalImportedJobs.toLocaleString('id-ID')} impor job portal` : ''}
+          </div>
         </div>
 
         <div className="luna-analytic-card">
@@ -761,18 +1009,26 @@ export default function LunaAnalytic({ navigate }) {
             <div className="luna-analytic-card-icon" style={{ color: '#10b981' }}>⚡</div>
           </div>
           <div className="luna-analytic-card-value">{loading ? '...' : `${metrics.activeRate}%`}</div>
-          <div className="luna-analytic-card-footer">{metrics.activeUsers} recruiter aktif dalam 7 hari terakhir</div>
+          <div className="luna-analytic-card-footer">
+            {metrics.activeUsers} recruiter login dalam 7 hari terakhir (setelah hari daftarnya)
+          </div>
         </div>
 
         <div className="luna-analytic-card">
           <div className="luna-analytic-card-header">
-            <span>Tingkat Drop Out (1x Kunjung)</span>
+            <span>Belum Kembali Sejak Daftar</span>
             <div className="luna-analytic-card-icon" style={{ color: '#ef4444' }}>🚪</div>
           </div>
           <div className="luna-analytic-card-value" style={{ color: '#dc2626' }}>{loading ? '...' : `${metrics.dropOffRate}%`}</div>
-          <div className="luna-analytic-card-footer">{metrics.dropOffUsers} recruiter tidak pernah kembali setelah hari pertama</div>
+          <div className="luna-analytic-card-footer" title="Dari kolom last_login_at. Akun yang daftar 7 hari terakhir tidak dihitung karena belum sempat kembali.">
+            {metrics.dropOffUsers} dari {metrics.dropOffEligible} recruiter (daftar &gt; 7 hari lalu) belum login lagi · {metrics.dropOffLupa} di antaranya sudah &gt; 30 hari, kemungkinan lupa
+          </div>
         </div>
       </div>
+
+      <TrenLowongan lowongan={trenLowongan} loading={loading} />
+
+      <DaftarLowongan lowongan={lowonganLuna} dari={startDate} sampai={endDate} loading={loading} />
 
       {/* Visual Charts Grid */}
       <div className="luna-analytic-charts-grid">
@@ -942,8 +1198,8 @@ export default function LunaAnalytic({ navigate }) {
         {/* 3. Retention Opening Apps (Hari Aktif / Login) Bar Chart */}
         <div className="luna-analytic-chart-card">
           <div className="luna-analytic-chart-title">
-            <span>Retensi Membuka Apps (Hari Aktif)</span>
-            <span style={{ fontSize: '12px', color: '#64748b' }}>Aktivitas / Login</span>
+            <span>Status Kembali Recruiter</span>
+            <span style={{ fontSize: '12px', color: '#64748b' }}>Dari login terakhir</span>
           </div>
           <div style={{ height: '280px' }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -1174,9 +1430,7 @@ export default function LunaAnalytic({ navigate }) {
             onChange={(e) => setSelectedRetention(e.target.value)}
           >
             <option value="ALL">Semua Status Retensi</option>
-            <option value="Active">Active (&le; 7 hari)</option>
-            <option value="At Risk">At Risk (8-30 hari)</option>
-            <option value="Dormant">Dormant (&gt; 30 hari)</option>
+            {URUTAN_RETENSI.map((k) => <option key={k} value={k}>{LABEL_RETENSI[k]}</option>)}
           </select>
 
           {/* Toggle Button for GA4-Style Advanced Query Filter */}
@@ -1375,6 +1629,13 @@ export default function LunaAnalytic({ navigate }) {
           <thead>
             <tr>
               <th>Recruiter / Perusahaan</th>
+              <th
+                className="luna-th-sortable"
+                onClick={() => handleSortHeader('tanggal_daftar')}
+                title="Klik untuk urutkan berdasarkan tanggal daftar"
+              >
+                Tanggal Daftar {renderSortArrow('tanggal_daftar')}
+              </th>
               <th>No. HP / WA</th>
               <th>Industri & Kota</th>
               <th>Channel Iklan</th>
@@ -1408,13 +1669,13 @@ export default function LunaAnalytic({ navigate }) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                <td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                   Memuat data persona dari DB Production...
                 </td>
               </tr>
             ) : processedData.length === 0 ? (
               <tr>
-                <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                <td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
                   Tidak ada data yang sesuai filter pencarian.
                 </td>
               </tr>
@@ -1427,8 +1688,9 @@ export default function LunaAnalytic({ navigate }) {
                 };
 
                 const getRetentionBadge = (ret) => {
-                  if (ret === 'Active') return 'luna-badge-active';
-                  if (ret === 'At Risk') return 'luna-badge-atrisk';
+                  if (ret === 'Aktif') return 'luna-badge-active';
+                  if (ret === 'Mulai menjauh') return 'luna-badge-atrisk';
+                  if (ret === 'Baru daftar') return 'luna-badge-direct';
                   return 'luna-badge-dormant';
                 };
 
@@ -1443,6 +1705,18 @@ export default function LunaAnalytic({ navigate }) {
                       <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.nama_pengguna}</div>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>{item.nama_perusahaan}</div>
                       <div style={{ fontSize: '11px', color: '#94a3b8' }}>{item.email}</div>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {item.tanggal_daftar ? (
+                        <>
+                          <div style={{ fontWeight: 500 }}>
+                            {new Date(item.tanggal_daftar).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>
+                            {new Date(item.tanggal_daftar).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })} WIB
+                          </div>
+                        </>
+                      ) : '—'}
                     </td>
                     <td>
                       <span style={{ fontFamily: 'monospace', fontSize: '12px', color: item.no_kontak !== '-' ? '#0f172a' : '#94a3b8', fontWeight: item.no_kontak !== '-' ? 600 : 400 }}>
@@ -1468,6 +1742,9 @@ export default function LunaAnalytic({ navigate }) {
                         {item.lowongan_terbit_asli}
                       </span>
                       <span style={{ fontSize: '11px', color: '#94a3b8' }}> / {item.total_lowongan_asli}</span>
+                      {item.lowongan_impor > 0 && (
+                        <div style={{ fontSize: '10px', color: '#94a3b8' }}>+ {item.lowongan_impor.toLocaleString('id-ID')} impor</div>
+                      )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <span style={{ fontWeight: 700, color: item.total_kandidat > 0 ? '#0284c7' : '#94a3b8' }}>
@@ -1475,11 +1752,11 @@ export default function LunaAnalytic({ navigate }) {
                       </span>
                     </td>
                     <td>
-                      <span className={`luna-badge ${getRetentionBadge(item.segmen_retensi)}`}>
+                      <span className={`luna-badge ${getRetentionBadge(item.segmen_retensi)}`} title={LABEL_RETENSI[item.segmen_retensi]}>
                         {item.segmen_retensi}
                       </span>
                       <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '3px' }}>
-                        {item.umur_akun_hari} hari lalu
+                        {item.sudah_kembali ? `login terakhir ${teksHari(item.hari_sejak_login)}` : `daftar ${teksHari(item.umur_akun_hari)}, belum login lagi`}
                       </div>
                     </td>
                     <td style={{ textAlign: 'center' }}>
@@ -1619,162 +1896,21 @@ export default function LunaAnalytic({ navigate }) {
                   </div>
                   <div className="luna-analytic-detail-item">
                     <span className="luna-analytic-detail-label">Status Keaktifan</span>
-                    <span className="luna-analytic-detail-value">{activeUserDetail.segmen_retensi} (Umur akun: {activeUserDetail.umur_akun_hari} hari)</span>
+                    <span className="luna-analytic-detail-value">{LABEL_RETENSI[activeUserDetail.segmen_retensi]} (Umur akun: {activeUserDetail.umur_akun_hari} hari)</span>
                   </div>
                   <div className="luna-analytic-detail-item">
-                    <span className="luna-analytic-detail-label">Frekuensi Buka Apps</span>
-                    <span className="luna-analytic-detail-value">{activeUserDetail.hari_aktif || 1} hari aktif</span>
+                    <span className="luna-analytic-detail-label">Login Terakhir</span>
+                    <span className="luna-analytic-detail-value">
+                      {activeUserDetail.sudah_kembali
+                        ? `${new Date(activeUserDetail.terakhir_login).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })} (${teksHari(activeUserDetail.hari_sejak_login)})`
+                        : 'Belum login lagi setelah hari daftar'}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* 5. DAFTAR KANDIDAT & FILTER KANDIDAT ASLI VS CONTOH */}
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <h3 style={{ fontSize: '13px', textTransform: 'uppercase', color: '#6366f1', margin: 0 }}>
-                    5. Daftar Kandidat ({userCandidates.filter(c => !c.name?.toLowerCase().includes('contoh') && !c.email?.includes('emailfiktif.com')).length} Pelamar Asli)
-                  </h3>
-                  
-                  {/* Tab Selector Filter */}
-                  <div style={{ display: 'flex', background: '#f1f5f9', padding: '2px', borderRadius: '6px', gap: '2px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setCandidateFilter('real')}
-                      style={{
-                        border: 'none',
-                        background: candidateFilter === 'real' ? '#10b981' : 'transparent',
-                        color: candidateFilter === 'real' ? '#ffffff' : '#475569',
-                        padding: '4px 10px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      ✓ Pelamar Asli ({userCandidates.filter(c => !c.name?.toLowerCase().includes('contoh') && !c.email?.includes('emailfiktif.com')).length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCandidateFilter('all')}
-                      style={{
-                        border: 'none',
-                        background: candidateFilter === 'all' ? '#6366f1' : 'transparent',
-                        color: candidateFilter === 'all' ? '#ffffff' : '#475569',
-                        padding: '4px 10px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      Semua ({userCandidates.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCandidateFilter('contoh')}
-                      style={{
-                        border: 'none',
-                        background: candidateFilter === 'contoh' ? '#ef4444' : 'transparent',
-                        color: candidateFilter === 'contoh' ? '#ffffff' : '#475569',
-                        padding: '4px 10px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      Contoh Demo ({userCandidates.filter(c => c.name?.toLowerCase().includes('contoh') || c.email?.includes('emailfiktif.com')).length})
-                    </button>
-                  </div>
-                </div>
-
-                {loadingCandidates ? (
-                  <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '12px', background: '#f8fafc', borderRadius: '8px' }}>
-                    Memuat daftar kandidat...
-                  </div>
-                ) : userCandidates.length === 0 ? (
-                  <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '12px', background: '#f8fafc', borderRadius: '8px' }}>
-                    Belum ada data kandidat yang terhubung dengan akun ini.
-                  </div>
-                ) : (
-                  (() => {
-                    const displayedCandidates = userCandidates.filter((cand) => {
-                      const isContoh =
-                        (cand.name && cand.name.toLowerCase().includes('contoh')) ||
-                        (cand.email && cand.email.includes('emailfiktif.com'));
-                      if (candidateFilter === 'real') return !isContoh;
-                      if (candidateFilter === 'contoh') return isContoh;
-                      return true;
-                    });
-
-                    if (displayedCandidates.length === 0) {
-                      return (
-                        <div style={{ padding: '25px', textAlign: 'center', color: '#64748b', fontSize: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
-                          {candidateFilter === 'real'
-                            ? '🎯 Tidak ada pelamar asli yang masuk untuk perusahaan ini (seluruh kandidat adalah data contoh bawaan sistem).'
-                            : 'Tidak ada data kandidat pada kategori filter ini.'}
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div style={{ maxHeight: '260px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-                        <table className="luna-candidate-mini-table" style={{ margin: 0, border: 'none' }}>
-                          <thead>
-                            <tr>
-                              <th>Nama Kandidat</th>
-                              <th>Email & Kontak</th>
-                              <th style={{ textAlign: 'center' }}>Skor AI</th>
-                              <th style={{ textAlign: 'center' }}>Tipe</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {displayedCandidates.map((cand) => {
-                              const isContoh =
-                                (cand.name && cand.name.toLowerCase().includes('contoh')) ||
-                                (cand.email && cand.email.includes('emailfiktif.com'));
-
-                              return (
-                                <tr key={cand.id} style={{ background: isContoh ? '#fffbfa' : '#ffffff' }}>
-                                  <td>
-                                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{cand.name || 'Tanpa Nama'}</div>
-                                    <div style={{ fontSize: '10px', color: '#94a3b8' }}>
-                                      {cand.created_at ? new Date(cand.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <div style={{ fontSize: '11px', color: '#475569' }}>{cand.email || '-'}</div>
-                                    <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>{cand.no_contact || '-'}</div>
-                                  </td>
-                                  <td style={{ textAlign: 'center' }}>
-                                    <span style={{ fontWeight: 700, color: cand.ai_scoring > 70 ? '#10b981' : cand.ai_scoring > 50 ? '#f59e0b' : '#64748b' }}>
-                                      {cand.ai_scoring !== null ? cand.ai_scoring : '—'}
-                                    </span>
-                                  </td>
-                                  <td style={{ textAlign: 'center' }}>
-                                    {isContoh ? (
-                                      <span className="luna-badge-contoh" title="Kandidat simulasi/dummy bawaan sistem">
-                                        Contoh
-                                      </span>
-                                    ) : (
-                                      <span className="luna-badge-real" title="Kandidat/pelamar riil">
-                                        Asli
-                                      </span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    );
-                  })()
-                )}
-              </div>
+              {/* 5. LOWONGAN & PELAMARNYA */}
+              <RincianLowongan userId={activeUserDetail.user_id} />
             </div>
           </div>
         </div>

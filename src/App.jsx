@@ -71,7 +71,7 @@ import LandingPageVerifikasiMetode_001 from './views/landing/LandingPage-Verifik
 import LandingPageLupaPassword_001 from './views/landing/LandingPage-LupaPassword_001.jsx';
 import LandingPageTerimaUndangan from './views/landing/LandingPage-TerimaUndangan.jsx';
 import Docs from './views/docs/Docs.jsx';
-import LunaAnalytic from './views/analytic/LunaAnalytic.jsx';
+import AnalyticsDashboard from './views/analytic/AnalyticsDashboard.jsx';
 import GettingStartedLowongan from './mobile/views/getting-started-lowongan/GettingStartedLowongan.jsx';
 import GettingStartedProfil from './mobile/views/getting-started-profil/GettingStartedProfil.jsx';
 import ProfilPelamar_001 from './views/pelamar/ProfilPelamar_001.jsx';
@@ -462,13 +462,13 @@ function AppInner() {
       case 'sebar_001': return <Sebar_001 navigate={navigate} />;
       case 'analytic':
       case 'analytics':
-      case 'luna-analytic': return <LunaAnalytic navigate={navigate} />;
+      case 'luna-analytic': return <AnalyticsDashboard navigate={navigate} />;
       default: return <Beranda_002 navigate={navigate} />;
     }
   };
 
   if (location.pathname === '/analytic' || location.pathname === '/analytics' || location.pathname === '/luna-analytic' || activeMenu === 'luna-analytic' || activeMenu === 'analytic') {
-    return <LunaAnalytic navigate={navigate} />;
+    return <AnalyticsDashboard navigate={navigate} />;
   }
 
   if (location.pathname === '/docs' || location.pathname.startsWith('/docs') || activeMenu === 'docs') {
