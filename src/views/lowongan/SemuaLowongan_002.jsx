@@ -152,6 +152,71 @@ export default function SemuaLowongan_002({ navigate }) {
   };
   const kirimCari = (e) => { e.preventDefault(); setKota(kotaInput.trim()); setSaranTerbuka(false); };
 
+  // Saat kotak pencarian di hero tergulir keluar layar (di balik navbar 72px), bar pencarian ringkas muncul
+  // menempel di bawah navbar dan sidebar filter berganti ke mode ringkas. State awal halaman tidak berubah.
+  const heroCariRef = useRef(null);
+  const [menempel, setMenempel] = useState(false);
+  useEffect(() => {
+    const el = heroCariRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([e]) => setMenempel(!e.isIntersecting && e.boundingClientRect.top < 72),
+      { rootMargin: '-72px 0px 0px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // Kota dipakai di hero dan di bar ringkas; daftar saran hanya tampil di kotak yang sedang dipakai.
+  const [saranDi, setSaranDi] = useState('hero');
+  const kotaField = (tempat) => (
+    <label className="sl2-field sl2-field-kota">
+      <IconPin />
+      <input
+        type="text"
+        placeholder="Kota"
+        aria-label="Kota"
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={saranTerbuka && saran.length > 0 && saranDi === tempat}
+        aria-autocomplete="list"
+        value={kotaInput}
+        onFocus={() => setSaranDi(tempat)}
+        onChange={e => { setSaranDi(tempat); setKotaInput(e.target.value); if (!e.target.value.trim()) setKota(''); setSaranTerbuka(true); setSaranAktif(-1); }}
+        onBlur={() => setSaranTerbuka(false)}
+        onKeyDown={kotaKeyDown}
+      />
+      {saranTerbuka && saran.length > 0 && saranDi === tempat && (
+        <ul className="sl2-saran" role="listbox">
+          {saran.map((r, i) => (
+            <li key={r.name} role="option" aria-selected={i === saranAktif}>
+              <button type="button" className={i === saranAktif ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pilihKota(r.name); }}>
+                <span>{r.name}</span><small>{r.province}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </label>
+  );
+
+  // Grup filter selalu ringkas: tiap grup dilipat dan menampilkan pilihannya, satu grup terbuka.
+  const [grupBuka, setGrupBuka] = useState('tipe');
+  const ringkasPilihan = (dipilih, label = (v) => v) => {
+    if (!dipilih.length) return '';
+    return dipilih.length === 1 ? label(dipilih[0]) : `${label(dipilih[0])} +${dipilih.length - 1}`;
+  };
+  const grupFilter = (id, judul, ringkasan, isi) => (
+    <div className="sl2-acc" key={id}>
+      <button type="button" className="sl2-acc-head" aria-expanded={grupBuka === id} onClick={() => setGrupBuka(grupBuka === id ? null : id)}>
+        <span className="sl2-acc-title">{judul}</span>
+        <span className={`sl2-acc-val${ringkasan ? '' : ' kosong'}`}>{ringkasan || 'Semua'}</span>
+        <svg className={`sl2-acc-chev${grupBuka === id ? ' open' : ''}`} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {grupBuka === id && <div className="sl2-acc-body">{isi}</div>}
+    </div>
+  );
+
   const popularSearches = ['Content Writer', 'Frontend Developer', 'Admin Operasional'];
 
   return (
@@ -190,45 +255,30 @@ export default function SemuaLowongan_002({ navigate }) {
         </div>
       </header>
 
+      <div className={`sl2-stickybar${menempel ? ' on' : ''}`} inert={!menempel}>
+        <form className="sl2-stickybar-inner" onSubmit={kirimCari} role="search" aria-label="Cari lowongan">
+          <label className="sl2-field">
+            <IconSearch />
+            <input type="text" placeholder="Posisi, bidang, atau perusahaan" aria-label="Posisi, bidang, atau perusahaan" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} />
+          </label>
+          {kotaField('bar')}
+          <button type="submit">Cari Lowongan</button>
+        </form>
+      </div>
+
       {/* Hero — search-forward, copy "kecocokan" (hasil review Opsi 1 + 2) */}
       <section className="sl2-hero">
         <div className="sl2-hero-inner">
           <h1>Temukan lowongan yang benar-benar cocok buat kamu.</h1>
           <p>Bukan sekadar daftar lowongan — cari berdasarkan posisi, lokasi, atau bidang, biar yang kamu temu memang pas sama yang kamu cari.</p>
 
-          <form className="sl2-search" onSubmit={kirimCari} role="search">
+          <form className="sl2-search" onSubmit={kirimCari} role="search" ref={heroCariRef}>
             <label className="sl2-field">
               <IconSearch />
               <input type="text" placeholder="Posisi, bidang, atau perusahaan" aria-label="Posisi, bidang, atau perusahaan" autoComplete="off" value={search} onChange={e => setSearch(e.target.value)} />
             </label>
             <span className="sl2-sep" aria-hidden="true" />
-            <label className="sl2-field sl2-field-kota">
-              <IconPin />
-              <input
-                type="text"
-                placeholder="Kota"
-                aria-label="Kota"
-                autoComplete="off"
-                role="combobox"
-                aria-expanded={saranTerbuka && saran.length > 0}
-                aria-autocomplete="list"
-                value={kotaInput}
-                onChange={e => { setKotaInput(e.target.value); if (!e.target.value.trim()) setKota(''); setSaranTerbuka(true); setSaranAktif(-1); }}
-                onBlur={() => setSaranTerbuka(false)}
-                onKeyDown={kotaKeyDown}
-              />
-              {saranTerbuka && saran.length > 0 && (
-                <ul className="sl2-saran" role="listbox">
-                  {saran.map((r, i) => (
-                    <li key={r.name} role="option" aria-selected={i === saranAktif}>
-                      <button type="button" className={i === saranAktif ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pilihKota(r.name); }}>
-                        <span>{r.name}</span><small>{r.province}</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </label>
+            {kotaField('hero')}
             <button type="submit">Cari Lowongan</button>
           </form>
 
@@ -244,7 +294,7 @@ export default function SemuaLowongan_002({ navigate }) {
       {/* Listing — 2 kolom: sidebar filter ("Opsi 3 — Pill Toggle & Segmented"
           dari artifact review) + daftar lowongan */}
       <section className="sl2-body">
-        <aside className="sl2-sidebar">
+        <aside className={`sl2-sidebar ringkas${menempel ? ' di-bawah-bar' : ''}`}>
           <div className="sl2-sidebar-head">
             <div className="sl2-sidebar-title">
               <span className="sl2-sidebar-ic"><IconFilter /></span>
@@ -255,8 +305,7 @@ export default function SemuaLowongan_002({ navigate }) {
             </button>
           </div>
 
-          <div className="sl2-filter-group">
-            <div className="sl2-flabel">Tipe Pekerjaan</div>
+          {grupFilter('tipe', 'Tipe Pekerjaan', ringkasPilihan(tipeKerja), (
             <div className="sl2-pill-group">
               {DROPDOWN_OPTIONS.ikatanKerja.map(opt => (
                 <button
@@ -269,10 +318,9 @@ export default function SemuaLowongan_002({ navigate }) {
                 </button>
               ))}
             </div>
-          </div>
+          ))}
 
-          <div className="sl2-filter-group">
-            <div className="sl2-flabel">Pengalaman</div>
+          {grupFilter('pengalaman', 'Pengalaman', ringkasPilihan(pengalamanBucket, (v) => PENGALAMAN_BUCKETS.find(b => b.value === v)?.label || v), (
             <div className="sl2-pill-group">
               {PENGALAMAN_BUCKETS.map(b => (
                 <button
@@ -285,10 +333,9 @@ export default function SemuaLowongan_002({ navigate }) {
                 </button>
               ))}
             </div>
-          </div>
+          ))}
 
-          <div className="sl2-filter-group">
-            <div className="sl2-flabel">Rentang Gaji</div>
+          {grupFilter('gaji', 'Rentang Gaji', ringkasPilihan(gajiBucket, (v) => GAJI_BUCKETS.find(b => b.value === v)?.label || v), (
             <div className="sl2-seg-group">
               {GAJI_BUCKETS.map(b => (
                 <button
@@ -302,20 +349,17 @@ export default function SemuaLowongan_002({ navigate }) {
                 </button>
               ))}
             </div>
-          </div>
+          ))}
 
-          {sumberOptions.length > 1 && (
-            <div className="sl2-filter-group">
-              <div className="sl2-flabel">Lamar Lewat</div>
-              <div className="sl2-pill-group">
-                {sumberOptions.map(o => (
-                  <button type="button" key={o.value} className={`sl2-pill${sumber.includes(o.value) ? ' active' : ''}`} onClick={() => toggleSumber(o.value)}>
-                    {o.label}
-                  </button>
-                ))}
-              </div>
+          {sumberOptions.length > 1 && grupFilter('sumber', 'Lamar Lewat', ringkasPilihan(sumber, (v) => sumberOptions.find(o => o.value === v)?.label || v), (
+            <div className="sl2-pill-group">
+              {sumberOptions.map(o => (
+                <button type="button" key={o.value} className={`sl2-pill${sumber.includes(o.value) ? ' active' : ''}`} onClick={() => toggleSumber(o.value)}>
+                  {o.label}
+                </button>
+              ))}
             </div>
-          )}
+          ))}
 
           <button type="button" className="sl2-apply-btn" onClick={scrollToListing}>
             Terapkan Filter
@@ -324,7 +368,7 @@ export default function SemuaLowongan_002({ navigate }) {
         </aside>
 
         <div className="sl2-main" ref={mainRef}>
-          <div className="sl2-listing-head">
+          <div className={`sl2-listing-head${menempel ? ' menempel' : ''}`}>
             <h2>{loading ? 'Memuat lowongan…' : <>Terdapat <b>{sortedJobs.length.toLocaleString('id-ID')}</b> lowongan untuk kamu</>}</h2>
             <div className="sl2-sort-box">
               Urutkan

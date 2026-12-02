@@ -353,11 +353,19 @@
 
 /* ─── Main Container ─── */
 .pp001-container {
-  max-width: 1140px;
+  max-width: var(--portal-lebar, 1140px);
   margin: -70px auto 0 auto;
   padding: 0 20px;
   position: relative;
   z-index: 10;
+}
+@media (min-width: 900px) {
+  .pp001-container { padding: 0 var(--portal-padding, 20px); }
+  .pp001-navbar-container {
+    max-width: var(--portal-lebar, 100%);
+    margin: 0 auto;
+    padding: 0 var(--portal-padding, 40px);
+  }
 }
 
 /* ─── Identity Card (Top Profile Card) ─── */

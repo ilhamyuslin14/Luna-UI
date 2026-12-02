@@ -54,7 +54,7 @@
 
 /* ─── Kontainer Konten Utama (Menyatu dengan background halaman, transparan tanpa warna terpisah) ─── */
 .slm001-container {
-  max-width: 1140px;
+  max-width: var(--portal-lebar, 1140px);
   width: 100%;
   margin: 0 auto;
   padding: 48px 20px 80px;
@@ -701,4 +701,8 @@
     white-space: nowrap;
     padding-bottom: 4px;
   }
+}
+
+@media (min-width: 900px) {
+  .slm001-container { padding-left: var(--portal-padding, 20px); padding-right: var(--portal-padding, 20px); }
 }
