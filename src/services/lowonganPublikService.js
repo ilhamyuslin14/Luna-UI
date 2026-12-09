@@ -113,12 +113,14 @@ function byTerbaru(a, b) {
 // lowongan eksternal yang lebih lama dari 1.000 terbaru tidak pernah sampai ke daftar.
 const UKURAN_HALAMAN_EKSTERNAL = 1000;
 
-async function fetchExternalRows() {
+// onProgres(0–1): bagian yang sudah diterima. Total diminta bersama halaman pertama (tanpa permintaan tambahan).
+async function fetchExternalRows(onProgres) {
   const hasil = [];
+  let total = 0;
   for (let dari = 0; ; dari += UKURAN_HALAMAN_EKSTERNAL) {
-    const { data, error } = await supabase
+    const { data, error, count } = await supabase
       .from('lowongan_eksternal')
-      .select('*')
+      .select('*', dari === 0 && onProgres ? { count: 'exact' } : undefined)
       .eq('status', 'aktif')
       // id sebagai pemecah seri: baris dengan posted_at sama tidak boleh terlewat atau terulang antar halaman
       .order('posted_at', { ascending: false })
@@ -129,14 +131,16 @@ async function fetchExternalRows() {
       return hasil;
     }
     hasil.push(...(data || []));
+    total = total || count || 0;
+    if (total) onProgres?.(Math.min(1, hasil.length / total));
     if (!data || data.length < UKURAN_HALAMAN_EKSTERNAL) return hasil;
   }
 }
 
-export async function getAllJobs({ includeExternal = true } = {}) {
+export async function getAllJobs({ includeExternal = true, onProgres } = {}) {
   const [lunaRows, externalRows] = await Promise.all([
     getAllActiveJobs(),
-    includeExternal ? fetchExternalRows() : Promise.resolve([]),
+    includeExternal ? fetchExternalRows(onProgres) : Promise.resolve([]),
   ]);
   const luna = (lunaRows || []).map(toLunaJob);
   if (!includeExternal) return luna;

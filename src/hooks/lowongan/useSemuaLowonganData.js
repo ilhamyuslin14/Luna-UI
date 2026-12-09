@@ -79,6 +79,7 @@ function toggleInArray(arr, value) {
 export default function useSemuaLowonganData(pageSize = 9, { includeExternal = false, skorMap = {}, urutKecocokan = false, posisiPref = KOSONG, lokasiPref = KOSONG, bertahap = false } = {}) {
   const [loading, setLoading] = useState(true);
   const [jobs, setJobs] = useState([]);
+  const [progresMuat, setProgresMuat] = useState(0);
   const [search, setSearch] = useState('');
   // Pilihan eksplisit pengguna; kalau belum memilih, daftar diurutkan dari yang terbaru.
   const [sortPilihan, setSort] = useState(null);
@@ -101,7 +102,7 @@ export default function useSemuaLowonganData(pageSize = 9, { includeExternal = f
 
   useEffect(() => {
     let active = true;
-    getAllJobs({ includeExternal }).then(data => {
+    getAllJobs({ includeExternal, onProgres: (p) => { if (active) setProgresMuat(p); } }).then(data => {
       if (active) {
         setJobs(data || []);
         setLoading(false);
@@ -195,6 +196,7 @@ export default function useSemuaLowonganData(pageSize = 9, { includeExternal = f
 
   return {
     loading,
+    progresMuat,
     search, setSearch,
     sort, setSort, sortOptions,
     page, setPage,

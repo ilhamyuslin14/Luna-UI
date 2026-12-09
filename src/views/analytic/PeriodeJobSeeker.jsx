@@ -32,9 +32,9 @@ export function dalamPeriode(waktu, { dari, sampai }) {
 }
 
 const SERI = [
-  { key: 'daftar', label: 'Daftar' },
-  { key: 'cv', label: 'Sudah unggah CV' },
-  { key: 'klik', label: 'Sudah klik lowongan' },
+  { key: 'daftar', label: 'Daftar', warna: '#4f46e5' },
+  { key: 'cv', label: 'Sudah unggah CV', warna: '#0d9488' },
+  { key: 'klik', label: 'Sudah klik lowongan', warna: '#f59e0b' },
 ];
 
 const labelHari = (t) => new Date(`${t}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -109,24 +109,30 @@ export function GrafikHarian({ pendaftar, periode }) {
       <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 14px' }}>
         Dikelompokkan menurut tanggal daftar. Unggah CV dan klik lowongan adalah status pendaftar hari itu sekarang, bukan tanggal kejadiannya.
       </p>
-      {/* Tiga grafik kecil dengan skala yang sama supaya bisa dibandingkan langsung */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-        {SERI.map((s) => (
-          <div key={s.key} style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '6px' }}>
-              {s.label} · {harian.reduce((a, r) => a + r[s.key], 0)}
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={harian} margin={{ top: 4, right: 4, bottom: 0, left: -28 }}>
-                <CartesianGrid vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="tanggal" tick={{ fontSize: 10, fill: '#64748b' }} tickLine={false} minTickGap={16} />
-                <YAxis domain={[0, tertinggi]} allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(v) => [v, s.label]} />
-                <Bar dataKey={s.key} fill="#4f46e5" radius={[3, 3, 0, 0]} maxBarSize={28} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      {/* Legenda berisi total tiap seri pada periode ini */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginBottom: '10px' }}>
+        {SERI.map((x) => (
+          <span key={x.key} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+            <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: x.warna }} />
+            {x.label} · {harian.reduce((a, r) => a + r[x.key], 0)}
+          </span>
         ))}
+      </div>
+      {/* Rentang panjang: grafik digeser ke samping supaya batangnya tidak terlalu tipis */}
+      <div style={{ overflowX: 'auto' }}>
+        <div style={{ minWidth: `${harian.length * 34}px` }}>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={harian} margin={{ top: 4, right: 4, bottom: 0, left: -28 }} barGap={1} barCategoryGap="20%">
+              <CartesianGrid vertical={false} stroke="#f1f5f9" />
+              <XAxis dataKey="tanggal" tick={{ fontSize: 10, fill: '#64748b' }} tickLine={false} minTickGap={16} />
+              <YAxis domain={[0, tertinggi]} allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
+              <Tooltip cursor={{ fill: '#f8fafc' }} />
+              {SERI.map((x) => (
+                <Bar key={x.key} dataKey={x.key} name={x.label} fill={x.warna} radius={[3, 3, 0, 0]} maxBarSize={28} />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     </div>
   );

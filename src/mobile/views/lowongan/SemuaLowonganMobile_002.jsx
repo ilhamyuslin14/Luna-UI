@@ -9,6 +9,7 @@ import CompanyLogoBox from '../../../components/lowongan/CompanyLogoBox.jsx';
 import LowonganDrawer from '../../../components/lowongan/LowonganDrawer.jsx';
 import KartuLowonganC from '../../../components/lowongan/KartuLowonganC.jsx';
 import { VARIAN_KARTU } from '../../../data/kartuLowonganConfig.js';
+import MemuatLowongan from '../../../components/lowongan/MemuatLowongan.jsx';
 import MuatLainnya from '../../../components/lowongan/MuatLainnya.jsx';
 import KecocokanMini from '../../../components/lowongan/KecocokanMini.jsx';
 import KecocokanPil from '../../../components/lowongan/KecocokanPil.jsx';
@@ -152,7 +153,7 @@ export default function SemuaLowonganMobile_002({ navigate }) {
   const skorBeku = useRef(skorMap);
   if (!otomatisBerjalan) skorBeku.current = skorMap;
   const {
-    loading, search, setSearch, sort, setSort, sortOptions, page, setPage,
+    loading, progresMuat, search, setSearch, sort, setSort, sortOptions, page, setPage,
     tipeKerja, toggleTipeKerja,
     pengalamanBucket, togglePengalamanBucket,
     gajiBucket, toggleGajiBucket,
@@ -277,7 +278,7 @@ export default function SemuaLowonganMobile_002({ navigate }) {
         )}
 
         {loading ? (
-          <div className="sl2m-empty">Memuat lowongan…</div>
+          <MemuatLowongan progres={progresMuat} />
         ) : pagedJobs.length > 0 ? (
           pagedJobs.map(job => {
             const companyName = job.company_name;

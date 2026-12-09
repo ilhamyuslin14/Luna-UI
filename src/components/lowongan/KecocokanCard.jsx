@@ -25,7 +25,7 @@ const TONE = {
 };
 
 // Bagian atas kartu hasil: banner berwarna sesuai tingkat, angka putih besar.
-function ScoreBanner({ score, onRefresh, tanpaAi }) {
+function ScoreBanner({ score, onRefresh }) {
   // Label dihitung dari skor, bukan dari cache, supaya hasil lama tidak merusak tampilan.
   const label = labelFor(score);
   return (
@@ -33,7 +33,7 @@ function ScoreBanner({ score, onRefresh, tanpaAi }) {
       <span className="kcc-deco a" />
       <span className="kcc-deco b" />
       <div className="kcc-banner-cap">
-        <span className="kcc-banner-cap-text"><IconSpark />Kecocokan dengan CV kamu{tanpaAi ? ' · tanpa AI' : ''}</span>
+        <span className="kcc-banner-cap-text"><IconSpark />Kecocokan dengan CV kamu</span>
         {onRefresh && (
           <button type="button" className="kcc-refresh" onClick={onRefresh} title="Hitung ulang kecocokan" aria-label="Hitung ulang kecocokan">
             <IconRefresh />
@@ -128,7 +128,7 @@ export default function KecocokanCard({ jobKey, jobTitle, navigate, varian = VAR
 
       {isDone && (
         <>
-          <ScoreBanner score={result.score} onRefresh={regenerate} tanpaAi={result.mesin === 'non_ai'} />
+          <ScoreBanner score={result.score} onRefresh={regenerate} />
           {usang && (
             <div className="kcc-body"><p className="kcc-hint">Skor ini dihitung dari CV kamu yang sebelumnya. Klik ikon segarkan di atas untuk menghitung ulang.</p></div>
           )}
