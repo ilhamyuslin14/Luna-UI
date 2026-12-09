@@ -9,6 +9,7 @@
     header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #0f172a; color: #fff; }
     header h1 { font-size: 14px; margin: 0; font-weight: 700; }
     header h1 span { color: #ff8d21; }
+    .ver { font-size: 11px; color: #94a3b8; font-weight: 600; }
     .env { font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; background: #dc2626; color: #fff; }
     main { padding: 16px; }
     .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
@@ -22,6 +23,16 @@
     .switch input:checked + .track::after { transform: translateX(20px); }
     .switch input:focus-visible + .track { box-shadow: 0 0 0 3px #ffedd5; }
     .target { margin: 12px 0 0; padding: 9px 11px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 12px; word-break: break-all; }
+    .email { margin-top: 12px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 12px; }
+    .email label { display: block; font-weight: 700; color: #0f172a; font-size: 12.5px; }
+    .email small { display: block; color: #64748b; font-size: 11.5px; margin: 2px 0 8px; }
+    .email .row { display: flex; gap: 8px; }
+    .email input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+    .email input:focus { outline: none; border-color: #ff8d21; box-shadow: 0 0 0 3px #ffedd5; }
+    .email button { padding: 8px 12px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    .email .msg { margin-top: 6px; font-size: 11.5px; }
+    .email .msg.ok { color: #15803d; }
+    .email .msg.err { color: #b91c1c; }
     .howto { margin: 14px 2px 0; padding: 0 0 0 18px; color: #64748b; font-size: 12px; }
     .howto li + li { margin-top: 4px; }
   </style>
@@ -29,24 +40,33 @@
 <body>
   <header>
     <h1>Luna <span>Collector</span></h1>
-    <span class="env" id="env">PROD</span>
+    <span><span class="ver" id="ver"></span> <span class="env" id="env">PROD</span></span>
   </header>
   <main>
     <div class="switch-row">
       <div>
-        <b>Collector di JobStreet</b>
+        <b>Collector di JobStreet, Glints, dan KitaLulus</b>
         <small id="switch-state">Aktif</small>
       </div>
-      <label class="switch" aria-label="Aktifkan collector di JobStreet">
+      <label class="switch" aria-label="Aktifkan collector di JobStreet, Glints, dan KitaLulus">
         <input id="toggle-enabled" type="checkbox" />
         <span class="track"></span>
       </label>
     </div>
+    <form class="email" id="email-form" novalidate>
+      <label for="email">Email pengirim</label>
+      <small>Dicatat sebagai pengirim (submitted_by) di setiap lowongan yang disimpan.</small>
+      <div class="row">
+        <input id="email" type="email" autocomplete="email" placeholder="nama@arkademi.com" required />
+        <button type="submit">Simpan</button>
+      </div>
+      <div class="msg" id="email-msg" role="status"></div>
+    </form>
     <div class="target" id="target"></div>
     <ol class="howto">
-      <li>Nyalakan, lalu buka JobStreet.</li>
-      <li>Panel Luna muncul di kiri bawah halaman.</li>
-      <li>Buka satu lowongan, lalu <b>Lihat Detail</b> atau <b>Simpan</b>.</li>
+      <li>Nyalakan, lalu buka JobStreet, Glints, atau KitaLulus.</li>
+      <li>Panel Luna muncul di sisi kiri halaman (bisa digeser).</li>
+      <li>Buka satu lowongan, lalu <b>Lihat Detail</b> atau <b>Simpan</b>. Atau pakai <b>Mulai otomatis</b> dari halaman daftar.</li>
     </ol>
   </main>
   <script type="module" src="popup.js"></script>

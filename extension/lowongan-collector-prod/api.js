@@ -19,3 +19,13 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
+
+// Jumlah baris yang cocok dengan filter (tanpa mengambil datanya).
+export async function apiCount(path) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: 'HEAD',
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, Prefer: 'count=exact', Range: '0-0' },
+  });
+  const total = (res.headers.get('content-range') || '').split('/')[1];
+  return total && total !== '*' ? parseInt(total, 10) : null;
+}

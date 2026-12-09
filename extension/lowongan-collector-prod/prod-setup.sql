@@ -43,3 +43,10 @@ grant select, insert, update on public.lowongan_eksternal_masuk to anon, authent
 
 -- Supaya PostgREST langsung mengenali tabel baru.
 notify pgrst, 'reload schema';
+
+-- ── Tambahan untuk extension 0.7.1 ──────────────────────────────────────────
+-- Bidang dan jumlah karyawan perusahaan (dibaca dari halaman lowongan). Aman dijalankan ulang.
+-- Setelah ini dijalankan, ubah KOLOM_PROFIL_PERUSAHAAN di config.js menjadi true supaya kedua kolom ikut terkirim.
+alter table public.lowongan_eksternal_masuk add column if not exists company_industry text;
+alter table public.lowongan_eksternal_masuk add column if not exists company_size text;
+notify pgrst, 'reload schema';

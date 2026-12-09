@@ -11,7 +11,7 @@ export const EMPLOYMENT_NORM = {
 };
 export const EMPLOYMENT_OPTIONS = Object.keys(EMPLOYMENT_NORM);
 
-const KODE_PREFIX = { jobstreet: 'JS' };
+const KODE_PREFIX = { jobstreet: 'JS', glints: 'GL', kitalulus: 'KL' };
 
 export function jobIdFromUrl(url) {
   const m = String(url || '').match(/\/job\/(\d+)/);
@@ -102,7 +102,7 @@ export function parsePosted(text, now = new Date()) {
 }
 
 export function buildRecord(raw, { source, url, now = new Date() }) {
-  const id = jobIdFromUrl(url);
+  const id = raw.externalId || jobIdFromUrl(url);
   const salary = parseSalary(raw.salaryText);
   return {
     source,
@@ -119,7 +119,70 @@ export function buildRecord(raw, { source, url, now = new Date() }) {
     salary_text: salary.text,
     salary_raw: raw.salaryText || null,
     logo_url: raw.logoUrl || null,
+    company_industry: (raw.companyIndustry || '').trim() || null,
+    company_size: (raw.companySize || '').trim() || null,
     description: (raw.description || '').trim(),
-    posted_at: parsePosted(raw.postedText, now) || ymd(now),
+    posted_at: raw.postedDate || parsePosted(raw.postedText, now) || ymd(now),
   };
+}
+
+// ── Syarat minimal dari isi lowongan (untuk minEducation / minExperience di lowongan_raw) ──
+// Jenjang diurutkan dari terendah; yang dipakai adalah jenjang terendah yang disebut sebagai syarat.
+const JENJANG = [
+  ['SMP', /\b(smp|mts)\b/i],
+  ['SMA/SMK', /\b(sma|smk|slta|ma|stm|high school|sederajat)\b/i],
+  ['D1', /\bd-?1\b/i],
+  ['D2', /\bd-?2\b/i],
+  ['D3', /\bd-?3\b|\bdiploma\b|associate'?s? degree/i],
+  ['D4', /\bd-?4\b/i],
+  ['S1', /\bs-?1\b|\bsarjana\b|bachelor'?s?|\bstrata[ -]?1\b|undergraduate|\bbsc?\b/i],
+  ['S2', /\bs-?2\b|\bmagister\b|master'?s? degree|\bmba\b/i],
+  ['S3', /\bs-?3\b|\bdoktor(al)?\b|\bph\.?d\b/i],
+];
+const KONTEKS_PENDIDIKAN = /pendidikan|lulusan|minimal|min\.|minimum|education|degree|graduate|ijazah|jenjang|strata/i;
+
+export function parseMinEducation(text) {
+  // Titik pada "Min. D3" / "maks. 25" bukan akhir kalimat.
+  const baris = String(text || '').split(/\n|•|·|;|(?<=\.)(?<!\b(?:[Mm]in|[Mm]aks|[Mm]ax|MIN)\.)\s+(?=[A-Z])/);
+  let terendah = -1;
+  for (const b of baris) {
+    if (!KONTEKS_PENDIDIKAN.test(b) || b.length > 220) continue;
+    JENJANG.forEach(([, re], i) => {
+      if (re.test(b) && (terendah < 0 || i < terendah)) terendah = i;
+    });
+  }
+  return terendah < 0 ? '' : JENJANG[terendah][0];
+}
+
+// Glints menampilkan syarat terstruktur di kepala halaman ("Minimal Sarjana (S1)", "1 - 3 tahun pengalaman").
+export function syaratGlints(text) {
+  const kepala = String(text || '').slice(0, 600);
+  const peta = { SMP: 'SMP', 'SMA/SMK': 'SMA/SMK', 'Diploma (D1 - D4)': 'D1', 'Sarjana (S1)': 'S1', 'Magister (S2)': 'S2', 'Doktor (S3)': 'S3' };
+  const edu = Object.keys(peta).find((k) => kepala.includes(`Minimal ${k}`));
+  const exp = kepala.match(/(\d{1,2})\s*-\s*\d{1,2} tahun pengalaman/) || kepala.match(/Lebih dari (\d{1,2}) tahun pengalaman/);
+  const nol = /kurang dari (setahun|1 tahun)|Fresh Graduate|Tidak berpengalaman/i.test(kepala);
+  return { pendidikan: peta[edu] || '', pengalaman: exp ? exp[1] : nol ? '0' : '' };
+}
+
+// Tahun pengalaman minimal (teks angka, seperti nilai production). Fresh graduate tanpa angka → "0".
+export function parseMinExperience(text) {
+  // Batas usia ("usia minimal 20 tahun") bukan pengalaman: dibuang dulu.
+  const t = String(text || '').replace(/(usia|umur|\bage\b)[^\n.;,]{0,30}?\d{1,2}(\s*(-|–|sampai|s\.?d\.?)\s*\d{1,2})?\s*(tahun|thn|th\b|years?)/gi, '');
+  const pola = [
+    /(?:pengalaman|experience|berpengalaman)(?!\s+(?:pelanggan|pengguna|customer|user|belanja))[^\n.\d]{0,25}?(\d{1,2})\s*(?:\+|-|–|sampai|s\.?d\.?)?\s*(?:\d{1,2}\s*)?(?:tahun|thn|th\b|years?|yrs?)/i,
+    /(?:minimal|min\.?|minimum|at least|sekurang[- ]kurangnya)\s*(\d{1,2})\s*(?:\+\s*)?(?:tahun|thn|th\b|years?|yrs?)/i,
+    /(\d{1,2})\s*(?:\+|-|–)?\s*(?:\d{1,2}\s*)?(?:tahun|thn|years?|yrs?)\s*(?:of\s+)?(?:pengalaman|experience|berpengalaman|relevant|work)/i,
+  ];
+  // Penyebutan pertama yang dipakai (biasanya syarat utama; angka berikutnya sering untuk peran lain).
+  let pertama = null;
+  for (const re of pola) {
+    for (const m of t.matchAll(new RegExp(re.source, 'gi'))) {
+      const n = parseInt(m[1], 10);
+      // Di atas 15 tahun hampir pasti usia, bukan pengalaman.
+      if (n <= 15 &&(!pertama || m.index < pertama.i)) pertama = { i: m.index, n };
+    }
+  }
+  if (pertama) return String(pertama.n);
+  if (/fresh\s*grad|lulusan baru|tanpa pengalaman|tidak (perlu|harus) berpengalaman|no experience/i.test(t)) return '0';
+  return '';
 }

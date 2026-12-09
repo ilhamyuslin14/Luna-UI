@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Luna Lowongan Collector (PROD)",
-  "version": "0.1.0",
-  "description": "PRODUCTION: ambil data lowongan dari JobStreet dan simpan ke database production. Tanpa login.",
+  "version": "0.8.6",
+  "description": "PRODUCTION: ambil data lowongan dari JobStreet, Glints, dan KitaLulus, lalu masukkan ke antrean lowongan_raw production. Tanpa login.",
   "action": {
     "default_popup": "popup.html",
     "default_title": "Luna Collector PROD: nyalakan atau matikan"
@@ -20,7 +20,11 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.jobstreet.com/*"
+        "https://*.jobstreet.com/*",
+        "https://glints.com/*",
+        "https://*.glints.com/*",
+        "https://kitalulus.com/*",
+        "https://*.kitalulus.com/*"
       ],
       "js": [
         "content.js"
@@ -35,7 +39,11 @@
         "extractors.js"
       ],
       "matches": [
-        "https://*.jobstreet.com/*"
+        "https://*.jobstreet.com/*",
+        "https://glints.com/*",
+        "https://*.glints.com/*",
+        "https://kitalulus.com/*",
+        "https://*.kitalulus.com/*"
       ]
     }
   ],
@@ -44,7 +52,7 @@
       "suggested_key": {
         "default": "Alt+Shift+D"
       },
-      "description": "PROD: Lihat Detail (buka/tutup form)"
+      "description": "PROD: Lihat Detail: buka/tutup form"
     },
     "prod-refresh-job": {
       "suggested_key": {
@@ -56,7 +64,13 @@
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "PROD: Simpan lowongan ke database production"
+      "description": "PROD: Simpan lowongan ke Luna"
+    },
+    "prod-toggle-auto": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "PROD: Otomatis: mulai atau berhenti"
     }
   }
 }

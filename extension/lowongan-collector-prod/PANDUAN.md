@@ -1,6 +1,6 @@
 # Luna Collector: Panduan Singkat
 
-Alat bantu untuk menyimpan lowongan dari JobStreet ke database Luna, cukup dengan satu klik.
+Alat bantu untuk menyimpan lowongan dari **JobStreet, Glints, dan KitaLulus** ke database Luna, cukup dengan satu klik, atau otomatis.
 Tidak perlu daftar atau login.
 
 ---
@@ -32,12 +32,14 @@ Selesai. Ikon berwarna oranye-hitam dengan huruf **L** akan muncul di pojok kana
 ## B. Cara memakai
 
 **1. Pastikan menyala**
-Klik ikon extension. Saklar **Collector di JobStreet** harus menyala (oranye).
+Klik ikon extension. Saklar **Collector di JobStreet, Glints, dan KitaLulus** harus menyala (oranye).
 
-**2. Buka JobStreet**
-Buka `jobstreet.com`, cari lowongan, lalu **klik satu lowongan** sampai detailnya terbuka di sebelah kanan.
+**2. Buka situs lowongan**
+Buka `jobstreet.com`, `glints.com`, atau `kitalulus.com`, cari lowongan, lalu **klik satu lowongan** sampai detailnya terbuka.
 
 **3. Pakai panel Luna di sisi kiri layar**
+
+Panel bisa digeser lewat bagian judulnya. Klik dua kali judulnya untuk mengembalikan ke posisi awal.
 
 | Tombol | Fungsinya |
 |---|---|
@@ -46,7 +48,7 @@ Buka `jobstreet.com`, cari lowongan, lalu **klik satu lowongan** sampai detailny
 | **Simpan ke Luna** | Menyimpan lowongan ke database. |
 
 **4. Alur yang paling mudah**
-1. Klik satu lowongan di JobStreet.
+1. Klik satu lowongan.
 2. Tekan **Refresh Data**.
 3. Lihat bagian **Data dimuat**: pastikan judul dan perusahaannya benar.
 4. Tekan **Simpan ke Luna**.
@@ -61,8 +63,17 @@ Di bagian Data dimuat juga ada keterangan **Sudah di Luna** (lowongan itu pernah
 | `Alt` + `Shift` + `A` | Refresh Data |
 | `Alt` + `Shift` + `D` | Lihat Detail |
 | `Alt` + `Shift` + `S` | Simpan |
+| `Alt` + `Shift` + `X` | Mulai / hentikan otomatis |
 
-> **Pengguna Mac:** tombol `Alt` di atas adalah tombol **Option (⌥)**. Jadi tekan `Option` + `Shift` + `A` / `D` / `S`.
+> **Pengguna Mac:** tombol `Alt` di atas adalah tombol **Option (⌥)**. Jadi tekan `Option` + `Shift` + `A` / `D` / `S` / `X`.
+
+**Mode otomatis** (menyimpan banyak lowongan sekaligus)
+1. Buka halaman **daftar hasil pencarian** (bukan satu lowongan).
+2. Di bagian **Otomatis** pada panel, atur **Target tersimpan**, **Jeda antar lowongan**, dan **Batas harian**.
+3. Tekan **Mulai otomatis**. Panel membuka lowongan satu per satu dan menyimpannya; yang sudah ada di Luna dilewati.
+4. Tekan **Berhenti** kapan saja. Otomatis juga berhenti sendiri saat target atau batas harian tercapai, saat situs menampilkan pemeriksaan keamanan (captcha), atau setelah 3 lowongan gagal berturut-turut.
+
+> Biarkan tab itu tetap terbuka dan jangan dipakai untuk hal lain selama otomatis berjalan.
 
 **Mematikan sementara:** klik ikon extension, lalu matikan saklarnya. Panel akan hilang.
 
@@ -72,7 +83,7 @@ Di bagian Data dimuat juga ada keterangan **Sudah di Luna** (lowongan itu pernah
 
 | Masalah | Solusi |
 |---|---|
-| Panel Luna tidak muncul | Pastikan saklar di ikon extension menyala, lalu tekan **F5** di halaman JobStreet. |
+| Panel Luna tidak muncul | Pastikan saklar di ikon extension menyala, lalu tekan **F5** di halaman lowongan. |
 | Chrome menampilkan pesan *"Disable developer mode extensions"* saat dibuka | Normal untuk cara pasang ini. Tutup pesannya (klik X atau **Cancel**), jangan klik Disable. |
 | **Gagal menyimpan** | Cek koneksi internet, lalu coba lagi. Kalau terus gagal, kirim ke admin tulisan merah yang muncul di Aktivitas. |
 | Data yang terbaca bukan lowongan yang dimaksud | Klik lowongan yang benar, lalu tekan **Refresh Data** lagi. |
@@ -82,4 +93,4 @@ Di bagian Data dimuat juga ada keterangan **Sudah di Luna** (lowongan itu pernah
 
 1. Hapus folder lama, lalu ekstrak ZIP versi baru ke tempat yang sama.
 2. Buka `chrome://extensions`, cari **Luna Lowongan Collector (PROD)**, klik ikon **muat ulang** ⟳.
-3. Tekan **F5** di halaman JobStreet.
+3. Tekan **F5** di halaman lowongan yang sedang terbuka.
