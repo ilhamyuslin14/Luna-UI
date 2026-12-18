@@ -75,6 +75,7 @@ export default function JobSeekerAnalytic() {
   const [allJobTitles, setAllJobTitles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [bagianGagal, setBagianGagal] = useState([]); // bagian pelengkap yang belum berhasil dimuat
 
   // Toggle Tampilkan / Sembunyikan (Default 1 baris)
   const [isPortalExpanded, setIsPortalExpanded] = useState(false);
@@ -155,78 +156,72 @@ export default function JobSeekerAnalytic() {
     setAdvFilters([]);
   };
 
+  // Satu permintaan dengan satu kali coba ulang. Batas waktu akses anon di production pendek (± 3 detik), jadi
+  // permintaan berat yang jalan bersamaan saling memperlambat dan gagal acak.
+  const denganUlang = async (jalan) => {
+    let hasil = await jalan();
+    if (hasil?.error) {
+      await new Promise((r) => setTimeout(r, 800));
+      hasil = await jalan();
+    }
+    return hasil;
+  };
+
   const fetchData = async () => {
     try {
       setLoading(true);
       setError(null);
+      setBagianGagal([]);
 
-      // Ambil seluruh judul lowongan aktif (pagination chunking karena Supabase default limit 1000)
-      const fetchAllJobsPromise = (async () => {
-        const allTitles = [];
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await supabaseProd
-            .from('lowongan')
-            .select('nama_jabatan')
-            .eq('is_archived', false)
-            .order('id')
-            .range(from, from + 999);
-          if (error) {
-            console.error('Error fetching jobs batch:', error);
-            break;
-          }
-          if (!data || data.length === 0) break;
-          for (let i = 0; i < data.length; i++) {
-            if (data[i].nama_jabatan) {
-              allTitles.push(data[i].nama_jabatan.toLowerCase());
-            }
-          }
-          if (data.length < 1000) break;
-        }
-        return allTitles;
-      })();
-
-      // Daftar pendaftar dibaca per 1.000 baris supaya tidak terpotong saat jumlahnya bertambah.
-      const fetchSeekersPromise = (async () => {
+      // 1. Daftar pendaftar dulu: inilah isi utama halaman. Dibaca per 1.000 baris supaya tidak terpotong.
+      const seekerRes = await (async () => {
         const rows = [];
         for (let from = 0; ; from += 1000) {
-          const res = await supabaseProd.rpc('get_job_seeker_analytics_v3').range(from, from + 999);
+          const res = await denganUlang(() => supabaseProd.rpc('get_job_seeker_analytics_v3').range(from, from + 999));
           if (res.error) return res;
           rows.push(...(res.data || []));
           if (!res.data || res.data.length < 1000) return { data: rows, error: null };
         }
       })();
-
-      // Panggil RPC secara paralel
-      const [seekerRes, portalRes, categoryRes, demandRes, allTitles] = await Promise.all([
-        fetchSeekersPromise,
-        supabaseProd.rpc('get_job_portal_summary'),
-        supabaseProd.rpc('get_job_category_distribution'),
-        supabaseProd.rpc('get_job_seeker_position_demand_v2'),
-        fetchAllJobsPromise
-      ]);
-
       if (seekerRes.error) throw seekerRes.error;
       setSemuaData(utcKan(seekerRes.data, 'created_at', 'tgl_verifikasi_otp'));
+      setLoading(false); // halaman sudah bisa dipakai; bagian lain menyusul satu per satu
 
-      if (portalRes.data) {
-        setPortalSummary(portalRes.data);
-      }
+      // 2. Bagian pelengkap, SATU PER SATU. Yang gagal ditandai, tidak menjatuhkan halaman.
+      const gagal = [];
+      const portalRes = await denganUlang(() => supabaseProd.rpc('get_job_portal_summary'));
+      if (portalRes.data) setPortalSummary(portalRes.data); else gagal.push('ringkasan portal');
 
-      if (categoryRes.data) {
-        setCategorySummary(categoryRes.data);
-      }
+      const categoryRes = await denganUlang(() => supabaseProd.rpc('get_job_category_distribution'));
+      if (categoryRes.data) setCategorySummary(categoryRes.data); else gagal.push('sebaran kategori');
 
-      if (demandRes.data) {
-        setSemuaDemand(demandRes.data);
-      }
+      const demandRes = await denganUlang(() => supabaseProd.rpc('get_job_seeker_position_demand_v2'));
+      if (demandRes.data) setSemuaDemand(demandRes.data); else gagal.push('peminat per posisi');
 
-      if (allTitles && allTitles.length > 0) {
-        setAllJobTitles(allTitles);
+      // Seluruh judul lowongan aktif (dibaca per 1.000 baris karena batas bawaan Supabase)
+      const allTitles = [];
+      let judulGagal = false;
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await denganUlang(() => supabaseProd
+          .from('lowongan')
+          .select('nama_jabatan')
+          .eq('is_archived', false)
+          .order('id')
+          .range(from, from + 999));
+        if (error) { console.error('Error fetching jobs batch:', error); judulGagal = true; break; }
+        if (!data || data.length === 0) break;
+        for (let i = 0; i < data.length; i++) {
+          if (data[i].nama_jabatan) allTitles.push(data[i].nama_jabatan.toLowerCase());
+        }
+        if (data.length < 1000) break;
       }
+      if (judulGagal) gagal.push('daftar judul lowongan');
+      if (allTitles.length > 0) setAllJobTitles(allTitles);
+
+      setBagianGagal(gagal);
     } catch (err) {
       console.error('Error fetching job seeker analytics:', err);
       setError(err.message || 'Gagal memuat data Job Seeker dari DB Production');
-    } finally {
       setLoading(false);
     }
   };
@@ -595,6 +590,12 @@ export default function JobSeekerAnalytic() {
       {error && (
         <div style={{ padding: '12px 16px', background: '#fee2e2', color: '#b91c1c', borderRadius: '6px', marginBottom: '20px', fontSize: '13px' }}>
           {error}
+        </div>
+      )}
+
+      {bagianGagal.length > 0 && (
+        <div style={{ padding: '12px 16px', background: '#fef3c7', color: '#92400e', borderRadius: '6px', marginBottom: '20px', fontSize: '13px' }}>
+          Sebagian data belum bisa dimuat: {bagianGagal.join(', ')}. Bagian lain tetap benar. Klik Refresh Data untuk mencoba lagi.
         </div>
       )}
 
